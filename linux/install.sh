@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -e
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$APP_DIR"
+
+echo "============================================================"
+echo "  ติดตั้ง CCTV & Router Monitor สำหรับ Linux (อัตโนมัติ)"
+echo "============================================================"
+
+# 1. ติดตั้งแพ็กเกจระบบที่จำเป็น
+if command -v apt-get >/dev/null 2>&1; then
+    echo "[1/4] กำลังติดตั้งแพ็กเกจระบบ (Ubuntu/Debian/Mint/Raspberry Pi OS)..."
+    sudo apt-get update
+    sudo apt-get install -y python3 python3-venv python3-pip python3-tk ffmpeg libgl1 libglib2.0-0 iputils-ping iproute2
+elif command -v dnf >/dev/null 2>&1; then
+    echo "[1/4] กำลังติดตั้งแพ็กเกจระบบ (Fedora/RHEL)..."
+    sudo dnf install -y python3 python3-tkinter ffmpeg mesa-libGL glib2 iputils iproute
+elif command -v pacman >/dev/null 2>&1; then
+    echo "[1/4] กำลังติดตั้งแพ็กเกจระบบ (Arch Linux)..."
+    sudo pacman -Sy --noconfirm python tk ffmpeg iputils iproute2
+else
+    echo "คำเตือน: ไม่พบ apt/dnf/pacman กรุณาตรวจสอบว่าติดตั้ง python3, python3-venv, python3-tk และ ffmpeg แล้ว"
+fi
+
+# 2. สร้าง Python Virtual Environment
+echo "[2/4] กำลังสร้างสภาพแวดล้อม Python (.venv)..."
+python3 -m venv "$APP_DIR/.venv"
+"$APP_DIR/.venv/bin/python" -m pip install --upgrade pip
+
+# 3. ติดตั้ง AI (YOLO11n + PyTorch CPU + OpenCV + Telegram)
+ARCH="$(uname -m)"
+echo "[3/4] กำลังติดตั้ง PyTorch + YOLO + OpenCV (สถาปัตยกรรม: $ARCH)..."
+if [ "$ARCH" = "x86_64" ]; then
+    "$APP_DIR/.venv/bin/python" -m pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+else
+    "$APP_DIR/.venv/bin/python" -m pip install torch torchvision
+fi
+"$APP_DIR/.venv/bin/python" -m pip install ultralytics opencv-python requests imageio-ffmpeg
+
+# 4. ตั้งสิทธิ์ไฟล์และสร้างไอคอนบนหน้าจอ Desktop
+echo "[4/4] กำลังสร้างไอคอนเปิดโปรแกรมบนหน้าจอ Desktop..."
+chmod +x "$APP_DIR/start.sh" "$APP_DIR/install-service.sh" "$APP_DIR/setup-vpn.sh" "$APP_DIR/gui_linux.py" "$APP_DIR/run_all_headless.py" "$APP_DIR/ai_worker.py"
+
+DESKTOP_CONTENT="[Desktop Entry]
+Type=Application
+Name=CCTV Router Monitor
+Comment=ตรวจจับคนด้วย AI + บันทึกวิดีโอ + แจ้งเตือน Telegram
+Exec=$APP_DIR/start.sh
+Icon=$APP_DIR/app.png
+Path=$APP_DIR
+Terminal=false
+Categories=Utility;Video;
+"
+
+mkdir -p "$HOME/.local/share/applications"
+echo "$DESKTOP_CONTENT" > "$HOME/.local/share/applications/cctv-monitor.desktop"
+chmod +x "$HOME/.local/share/applications/cctv-monitor.desktop"
+
+if [ -d "$HOME/Desktop" ]; then
+    echo "$DESKTOP_CONTENT" > "$HOME/Desktop/CCTV-Monitor.desktop"
+    chmod +x "$HOME/Desktop/CCTV-Monitor.desktop"
+    gio set "$HOME/Desktop/CCTV-Monitor.desktop" metadata::trusted true 2>/dev/null || true
+fi
+
+echo ""
+echo "============================================================"
+echo "  ติดตั้งเสร็จสมบูรณ์แล้ว!"
+echo "  • เปิดหน้าต่างโปรแกรม:      ./start.sh  (หรือคลิกไอคอนบน Desktop)"
+echo "  • เปิดทำงานอัตโนมัติ 24 ชม.: ./install-service.sh"
+echo "  • ตั้งค่า VPN เข้าบ้าน:      ./setup-vpn.sh"
+echo "============================================================"

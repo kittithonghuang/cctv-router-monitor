@@ -1,0 +1,46 @@
+{
+  "RouterIp": "192.168.0.1",
+  "AutoCheck": true,
+  "SoundAlert": true,
+  "RecordDir": "",
+  "RetentionDays": 0,
+  "Telegram": {
+    "BotToken": "",
+    "ChatId": "",
+    "CooldownSec": 30
+  },
+  "Cameras": [
+    {
+      "Name": "กล้อง 1 (หน้าบ้าน)",
+      "Ip": "",
+      "User": "admin",
+      "Pass": "",
+      "Path": "stream1",
+      "ContinuousRecord": false
+    },
+    {
+      "Name": "กล้อง 2 (หลังบ้าน)",
+      "Ip": "",
+      "User": "admin",
+      "Pass": "",
+      "Path": "stream1",
+      "ContinuousRecord": false
+    },
+    {
+      "Name": "กล้อง 3 (โรงรถ)",
+      "Ip": "",
+      "User": "admin",
+      "Pass": "",
+      "Path": "stream1",
+      "ContinuousRecord": false
+    },
+    {
+      "Name": "กล้อง 4 (ข้างบ้าน)",
+      "Ip": "",
+      "User": "admin",
+      "Pass": "",
+      "Path": "stream1",
+      "ContinuousRecord": false
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_live"
+        android:icon="@android:drawable/ic_menu_camera"
+        android:title="ดูกล้องสด" />
+    <item
+        android:id="@+id/nav_recs"
+        android:icon="@android:drawable/ic_menu_gallery"
+        android:title="คลิปย้อนหลัง" />
+    <item
+        android:id="@+id/nav_manual"
+        android:icon="@android:drawable/ic_menu_help"
+        android:title="คู่มือภาพ" />
+    <item
+        android:id="@+id/nav_settings"
+        android:icon="@android:drawable/ic_menu_preferences"
+        android:title="เชื่อมต่อ" />
+</menu>

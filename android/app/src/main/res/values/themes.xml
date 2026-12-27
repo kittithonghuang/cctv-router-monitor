@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CCTVMonitor" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#2563EB</item>
+        <item name="colorSecondary">#0D9488</item>
+        <item name="android:statusBarColor">#0F172A</item>
+    </style>
+</resources>

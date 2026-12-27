@@ -1,0 +1,22 @@
+# ห้ามอัปโหลดไฟล์ที่มีรหัสผ่านและ Token จริง
+config.json
+**/config.json
+
+# Python & Virtualenv
+.venv/
+__pycache__/
+*.pyc
+logs/
+recordings/
+models/*.pt
+qr_*.png
+
+# Android Build
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+
+# Release staging (อัปโหลดผ่าน GitHub Releases)
+_release_assets/
