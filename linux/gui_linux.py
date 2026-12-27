@@ -181,9 +181,16 @@ class CctvLinuxApp(tk.Tk):
         self.busy = False
         self.cards = []
 
-        self.title("CCTV & Router Monitor (Linux) — ระบบตรวจจับคนและเราเตอร์ 4 กล้อง")
-        self.geometry("1080x780")
-        self.minsize(1000, 720)
+        self.title("CCTV & Router Monitor v1.1.0 (Linux) — ระบบตรวจจับคนและเราเตอร์ 4 กล้อง")
+        sw = self.winfo_screenwidth()
+        sh = self.winfo_screenheight()
+        self.compact = sh <= 820
+        win_w = min(1080, max(900, sw - 40))
+        win_h = min(740, max(540, sh - 84))
+        pos_x = max(0, (sw - win_w) // 2)
+        pos_y = max(0, (sh - win_h - 40) // 2)
+        self.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
+        self.minsize(880, 520)
         self.configure(bg=COL_BG)
 
         icon_png = os.path.join(SCRIPT_DIR, "app.png")
@@ -194,112 +201,187 @@ class CctvLinuxApp(tk.Tk):
             except Exception:
                 pass
 
-        self.f_title = ("Sans", 15, "bold")
-        self.f_card = ("Sans", 12, "bold")
-        self.f_bold = ("Sans", 10, "bold")
-        self.f_norm = ("Sans", 10)
-        self.f_status = ("Sans", 12, "bold")
+        self.f_title = ("Sans", 14 if self.compact else 15, "bold")
+        self.f_card = ("Sans", 11 if self.compact else 12, "bold")
+        self.f_bold = ("Sans", 9 if self.compact else 10, "bold")
+        self.f_norm = ("Sans", 9 if self.compact else 10)
+        self.f_status = ("Sans", 10 if self.compact else 11, "bold")
+        self.f_mono = ("Monospace", 10)
 
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        self.log("เปิดระบบ CCTV & Router Monitor (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
+        self.log("เปิดระบบ CCTV & Router Monitor v1.1.0 (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
         self.after(300, self.refresh_all_async)
         self.after(1200, self.auto_discover_async)
         self.after(1500, self._poll_logs)
         self.after(10000, self._periodic_refresh)
 
+    def _copy_to_clipboard(self, text):
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.update()
+
+    def _bind_copy_menu(self, widget, get_all_fn=None):
+        menu = tk.Menu(widget, tearoff=0)
+
+        def _copy_sel():
+            try:
+                sel = widget.selection_get()
+            except Exception:
+                sel = get_all_fn() if get_all_fn else ""
+            if sel:
+                self._copy_to_clipboard(sel)
+
+        def _select_all():
+            if isinstance(widget, tk.Entry):
+                widget.selection_range(0, "end")
+                widget.icursor("end")
+            elif isinstance(widget, tk.Text):
+                widget.tag_add("sel", "1.0", "end")
+
+        menu.add_command(label="คัดลอก", command=_copy_sel)
+        if get_all_fn:
+            menu.add_command(label="คัดลอกทั้งหมด", command=lambda: self._copy_to_clipboard(get_all_fn()))
+        menu.add_command(label="เลือกทั้งหมด", command=_select_all)
+
+        def _popup(ev):
+            try:
+                menu.tk_popup(ev.x_root, ev.y_root)
+            finally:
+                menu.grab_release()
+
+        widget.bind("<Button-3>", _popup)
+
+    def _make_selectable_field(self, parent, text, font, fg, bg):
+        var = tk.StringVar(value=text)
+        ent = tk.Entry(
+            parent,
+            textvariable=var,
+            font=font,
+            fg=fg,
+            bg=bg,
+            readonlybackground=bg,
+            relief="flat",
+            bd=0,
+            highlightthickness=0,
+            state="readonly",
+            selectbackground="#BFDBFE",
+            selectforeground=COL_TEXT,
+            cursor="xterm",
+        )
+        self._bind_copy_menu(ent, get_all_fn=var.get)
+        return ent, var
+
     def _build_ui(self):
+        pad_y = 7 if self.compact else 12
+        btn_py = 6 if self.compact else 8
         # Header
-        hdr = tk.Frame(self, bg=COL_WHITE, height=78, padx=18, pady=12)
+        hdr = tk.Frame(self, bg=COL_WHITE, height=(64 if self.compact else 76), padx=16, pady=(8 if self.compact else 12))
         hdr.pack(fill="x")
         hdr.pack_propagate(False)
 
         left = tk.Frame(hdr, bg=COL_WHITE)
         left.pack(side="left", fill="y")
-        tk.Label(left, text="ระบบกล้องวงจรปิดและเราเตอร์ (Linux)", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
+        tk.Label(left, text="ระบบกล้องวงจรปิดและเราเตอร์ (Linux v1.1.0)", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
         self.lbl_sub = tk.Label(left, text="กำลังตรวจสอบสถานะ...", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
         self.lbl_sub.pack(anchor="w")
 
         btns = tk.Frame(hdr, bg=COL_WHITE)
         btns.pack(side="right")
-        self.btn_scan = tk.Button(btns, text="ค้นหากล้องอัตโนมัติ", command=self.auto_discover_async, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=14, pady=8, cursor="hand2")
-        self.btn_scan.pack(side="left", padx=4)
-        tk.Button(btns, text="แจ้งเตือน Telegram", command=self.open_telegram_dialog, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=14, pady=8, cursor="hand2").pack(side="left", padx=4)
-        tk.Button(btns, text="ไฟล์ที่บันทึก", command=self.open_rec_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=8, cursor="hand2").pack(side="left", padx=4)
-        tk.Button(btns, text="VPN / 24 ชม.", command=self.open_vpn_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=8, cursor="hand2").pack(side="left", padx=4)
-        tk.Button(btns, text="คู่มือใช้งาน", command=self.open_help_dialog, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=8, cursor="hand2").pack(side="left", padx=4)
+        self.btn_scan = tk.Button(btns, text="ค้นหากล้องอัตโนมัติ", command=self.auto_discover_async, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2")
+        self.btn_scan.pack(side="left", padx=3)
+        tk.Button(btns, text="แจ้งเตือน Telegram", command=self.open_telegram_dialog, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="ไฟล์ที่บันทึก", command=self.open_rec_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="VPN / 24 ชม.", command=self.open_vpn_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="คู่มือใช้งาน", command=self.open_help_dialog, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
 
-        body = tk.Frame(self, bg=COL_BG, padx=18, pady=12)
+        body = tk.Frame(self, bg=COL_BG, padx=14, pady=pad_y)
         body.pack(fill="both", expand=True)
 
-        # Router banner
+        # Router banner (top)
         rframe = tk.Frame(body, bg=COL_WHITE, highlightthickness=1, highlightbackground="#E2E8F0")
-        rframe.pack(fill="x", pady=(0, 12))
+        rframe.pack(side="top", fill="x", pady=(0, 8 if self.compact else 10))
         self.r_strip = tk.Frame(rframe, bg=COL_GRAY, width=8)
         self.r_strip.pack(side="left", fill="y")
-        rmid = tk.Frame(rframe, bg=COL_WHITE, padx=14, pady=10)
+        rmid = tk.Frame(rframe, bg=COL_WHITE, padx=12, pady=(6 if self.compact else 9))
         rmid.pack(side="left", fill="both", expand=True)
         rtop = tk.Frame(rmid, bg=COL_WHITE)
         rtop.pack(fill="x")
         tk.Label(rtop, text="เราเตอร์หลัก (Router)", font=self.f_card, bg=COL_WHITE, fg=COL_TEXT).pack(side="left")
         self.r_pill = tk.Label(rtop, text="● กำลังเช็ก", font=self.f_bold, bg=COL_GRAY_BG, fg=COL_SUB, padx=10, pady=2)
-        self.r_pill.pack(side="left", padx=12)
-        self.r_info = tk.Label(rmid, text="กำลังตรวจสอบการเชื่อมต่อเราเตอร์...", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
-        self.r_info.pack(anchor="w", pady=(4, 0))
-        tk.Button(rframe, text="เปิดหน้าเราเตอร์", command=self.open_router_web, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=14, pady=8, cursor="hand2").pack(side="right", padx=14)
+        self.r_pill.pack(side="left", padx=10)
+        self.r_info, self.r_info_var = self._make_selectable_field(rmid, "กำลังตรวจสอบการเชื่อมต่อเราเตอร์...", self.f_norm, COL_SUB, COL_WHITE)
+        self.r_info.pack(fill="x", pady=(3, 0))
+        tk.Button(rframe, text="เปิดหน้าเราเตอร์", command=self.open_router_web, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=btn_py, cursor="hand2").pack(side="right", padx=12)
 
-        # 2x2 camera cards
+        # Big readable status log — pack at BOTTOM BEFORE grid so it is NEVER clipped on small screens
+        log_wrap = tk.Frame(body, bg=COL_LOG_BG)
+        log_wrap.pack(side="bottom", fill="x")
+        self.txt_log = tk.Text(
+            log_wrap,
+            height=(4 if self.compact else 5),
+            bg=COL_LOG_BG,
+            fg=COL_LOG_FG,
+            font=self.f_status,
+            relief="flat",
+            padx=10,
+            pady=6,
+            state="disabled",
+            wrap="word",
+            selectbackground="#2563EB",
+            selectforeground="#FFFFFF",
+        )
+        sb = tk.Scrollbar(log_wrap, command=self.txt_log.yview)
+        self.txt_log.configure(yscrollcommand=sb.set)
+        self.txt_log.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self._bind_copy_menu(self.txt_log, get_all_fn=lambda: self.txt_log.get("1.0", "end-1c"))
+
+        shdr = tk.Frame(body, bg=COL_BG)
+        shdr.pack(side="bottom", fill="x", pady=(6, 3))
+        tk.Label(shdr, text="สถานะการทำงานล่าสุด (เฝ้าระวังอัตโนมัติทุก 10 วินาที • คลุมดำคัดลอกได้)", font=self.f_bold, bg=COL_BG, fg=COL_TEXT).pack(side="left")
+
+        # 2x2 camera cards (fills remaining center area cleanly)
         grid = tk.Frame(body, bg=COL_BG)
-        grid.pack(fill="both", expand=True)
+        grid.pack(side="top", fill="both", expand=True)
         grid.columnconfigure(0, weight=1)
         grid.columnconfigure(1, weight=1)
         grid.rowconfigure(0, weight=1)
         grid.rowconfigure(1, weight=1)
 
+        card_gap = 6 if self.compact else 8
+        card_py = 8 if self.compact else 11
         for i in range(4):
             r, c = divmod(i, 2)
             card = tk.Frame(grid, bg=COL_WHITE, highlightthickness=1, highlightbackground="#E2E8F0")
-            card.grid(row=r, column=c, sticky="nsew", padx=(0 if c == 0 else 8, 8 if c == 0 else 0), pady=(0 if r == 0 else 8, 8 if r == 0 else 0))
-            strip = tk.Frame(card, bg=COL_GRAY, height=6)
+            card.grid(row=r, column=c, sticky="nsew", padx=(0 if c == 0 else card_gap, card_gap if c == 0 else 0), pady=(0 if r == 0 else card_gap, card_gap if r == 0 else 0))
+            strip = tk.Frame(card, bg=COL_GRAY, height=5)
             strip.pack(fill="x")
-            inner = tk.Frame(card, bg=COL_WHITE, padx=16, pady=12)
+            inner = tk.Frame(card, bg=COL_WHITE, padx=14, pady=card_py)
             inner.pack(fill="both", expand=True)
             top = tk.Frame(inner, bg=COL_WHITE)
             top.pack(fill="x")
             lbl_name = tk.Label(top, text=self.cfg["Cameras"][i]["Name"], font=self.f_card, bg=COL_WHITE, fg=COL_TEXT)
             lbl_name.pack(side="left")
-            pill = tk.Label(top, text="● รอเช็ก", font=self.f_bold, bg=COL_GRAY_BG, fg=COL_SUB, padx=10, pady=2)
+            pill = tk.Label(top, text="● รอเช็ก", font=self.f_bold, bg=COL_GRAY_BG, fg=COL_SUB, padx=9, pady=2)
             pill.pack(side="right")
 
-            lbl_info = tk.Label(inner, text="กำลังตรวจสอบ...", font=self.f_norm, bg=COL_WHITE, fg=COL_TEXT)
-            lbl_info.pack(anchor="w", pady=(8, 2))
+            lbl_info, info_var = self._make_selectable_field(inner, "กำลังตรวจสอบ...", self.f_norm, COL_TEXT, COL_WHITE)
+            lbl_info.pack(fill="x", pady=(5, 2))
             lbl_hint = tk.Label(inner, text="", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
             lbl_hint.pack(anchor="w")
 
             brow = tk.Frame(inner, bg=COL_WHITE)
-            brow.pack(fill="x", side="bottom", pady=(10, 0))
-            b_live = tk.Button(brow, text="ดูภาพสด", command=lambda idx=i: self.open_live(idx), bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=14, pady=8, cursor="hand2")
+            brow.pack(fill="x", side="bottom", pady=(6, 0))
+            b_live = tk.Button(brow, text="ดูภาพสด", command=lambda idx=i: self.open_live(idx), bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2")
             b_live.pack(side="left", fill="x", expand=True, padx=(0, 6))
-            b_ai = tk.Button(brow, text="ตรวจจับคน", command=lambda idx=i: self.toggle_ai(idx), bg=COL_GREEN, fg="white", font=self.f_bold, relief="flat", padx=14, pady=8, cursor="hand2")
+            b_ai = tk.Button(brow, text="ตรวจจับคน", command=lambda idx=i: self.toggle_ai(idx), bg=COL_GREEN, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2")
             b_ai.pack(side="left", fill="x", expand=True, padx=(0, 6))
-            b_edit = tk.Button(brow, text="ตั้งค่า", command=lambda idx=i: self.open_cam_dialog(idx), bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=8, cursor="hand2")
+            b_edit = tk.Button(brow, text="ตั้งค่า", command=lambda idx=i: self.open_cam_dialog(idx), bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=10, pady=btn_py, cursor="hand2")
             b_edit.pack(side="left")
 
-            self.cards.append({"strip": strip, "name": lbl_name, "pill": pill, "info": lbl_info, "hint": lbl_hint, "live": b_live, "ai": b_ai})
-
-        # Big readable status log
-        shdr = tk.Frame(body, bg=COL_BG)
-        shdr.pack(fill="x", pady=(10, 4))
-        tk.Label(shdr, text="สถานะการทำงานล่าสุด (เฝ้าระวังอัตโนมัติทุก 10 วินาที)", font=self.f_bold, bg=COL_BG, fg=COL_TEXT).pack(side="left")
-
-        log_wrap = tk.Frame(body, bg=COL_LOG_BG)
-        log_wrap.pack(fill="x")
-        self.txt_log = tk.Text(log_wrap, height=5, bg=COL_LOG_BG, fg=COL_LOG_FG, font=self.f_status, relief="flat", padx=10, pady=8, state="disabled", wrap="word")
-        sb = tk.Scrollbar(log_wrap, command=self.txt_log.yview)
-        self.txt_log.configure(yscrollcommand=sb.set)
-        self.txt_log.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+            self.cards.append({"strip": strip, "name": lbl_name, "pill": pill, "info": lbl_info, "info_var": info_var, "hint": lbl_hint, "live": b_live, "ai": b_ai})
 
     def log(self, msg):
         ts = datetime.datetime.now().strftime("%H:%M:%S")
@@ -346,11 +428,13 @@ class CctvLinuxApp(tk.Tk):
         if r_res and r_res["online"]:
             self.r_strip.configure(bg=COL_GREEN)
             self.r_pill.configure(text="● ออนไลน์", bg=COL_GREEN_BG, fg=COL_GREEN)
-            self.r_info.configure(text=f"IP {r_ip}  •  {signal_text(r_res['ms'])}  •  เครื่องนี้: {local_ip or '-'}", fg=COL_SUB)
+            self.r_info_var.set(f"IP {r_ip}  •  {signal_text(r_res['ms'])}  •  เครื่องนี้: {local_ip or '-'}")
+            self.r_info.configure(fg=COL_SUB)
         else:
             self.r_strip.configure(bg=COL_RED)
             self.r_pill.configure(text="● ออฟไลน์", bg=COL_RED_BG, fg=COL_RED)
-            self.r_info.configure(text=f"ติดต่อเราเตอร์ {r_ip} ไม่ได้ — เช็กสาย LAN หรือ Wi-Fi", fg=COL_RED)
+            self.r_info_var.set(f"ติดต่อเราเตอร์ {r_ip} ไม่ได้ — เช็กสาย LAN หรือ Wi-Fi")
+            self.r_info.configure(fg=COL_RED)
 
         online_cnt = 0
         ai_cnt = 0
@@ -364,7 +448,8 @@ class CctvLinuxApp(tk.Tk):
             if not cam.get("Ip"):
                 ui["strip"].configure(bg=COL_GRAY)
                 ui["pill"].configure(text="● รอเชื่อมต่อ", bg=COL_GRAY_BG, fg=COL_SUB)
-                ui["info"].configure(text="ยังไม่ได้เชื่อมกล้องในช่องนี้", fg=COL_SUB)
+                ui["info_var"].set("ยังไม่ได้เชื่อมกล้องในช่องนี้")
+                ui["info"].configure(fg=COL_SUB)
                 ui["hint"].configure(text="เสียบปลั๊กและต่อสาย LAN เข้าเราเตอร์ ระบบจะเจอให้อัตโนมัติ", fg=COL_SUB)
                 ui["live"].configure(state="disabled", bg=COL_GRAY_BG, fg=COL_SUB)
                 ui["ai"].configure(state="disabled", text="ตรวจจับคน", bg=COL_GRAY_BG, fg=COL_SUB)
@@ -375,12 +460,14 @@ class CctvLinuxApp(tk.Tk):
                 online_cnt += 1
                 ui["strip"].configure(bg=COL_GREEN)
                 ui["pill"].configure(text="● ออนไลน์", bg=COL_GREEN_BG, fg=COL_GREEN)
-                ui["info"].configure(text=f"IP: {cam['Ip']}  •  {signal_text(res['ms'])}", fg=COL_TEXT)
+                ui["info_var"].set(f"IP: {cam['Ip']}  •  {signal_text(res['ms'])}")
+                ui["info"].configure(fg=COL_TEXT)
                 ui["hint"].configure(text=("กำลังตรวจจับคน + บันทึกอัตโนมัติ" if running else "พร้อมดูภาพสด และตรวจจับคน AI"), fg=(COL_BLUE if running else COL_GREEN))
             else:
                 ui["strip"].configure(bg=COL_RED)
                 ui["pill"].configure(text="● ออฟไลน์", bg=COL_RED_BG, fg=COL_RED)
-                ui["info"].configure(text=f"IP: {cam['Ip']}  •  ไม่พบสัญญาณ", fg=COL_RED)
+                ui["info_var"].set(f"IP: {cam['Ip']}  •  ไม่พบสัญญาณ")
+                ui["info"].configure(fg=COL_RED)
                 ui["hint"].configure(text="เช็กปลั๊กไฟกล้อง หรือสาย LAN", fg=COL_SUB)
 
         r_txt = "เราเตอร์ปกติ" if (r_res and r_res["online"]) else "เราเตอร์ออฟไลน์"
@@ -689,23 +776,96 @@ class CctvLinuxApp(tk.Tk):
     def open_vpn_dialog(self):
         d = tk.Toplevel(self)
         d.title("VPN เข้าบ้าน (Tailscale) และรันอัตโนมัติ 24 ชม.")
-        d.geometry("620x320")
+        sw = self.winfo_screenwidth()
+        sh = self.winfo_screenheight()
+        dw = min(740, max(580, sw - 60))
+        dh = min(470, max(380, sh - 100))
+        d.geometry(f"{dw}x{dh}")
+        d.minsize(560, 360)
         d.configure(bg=COL_WHITE)
         d.transient(self)
         d.grab_set()
 
+        home = os.path.expanduser("~")
+        if os.path.normpath(SCRIPT_DIR) == os.path.normpath(os.path.join(home, "CCTV-Monitor")):
+            cd_prefix = "cd ~/CCTV-Monitor && "
+        else:
+            cd_prefix = f'cd "{SCRIPT_DIR}" && '
+
+        wrap = tk.Frame(d, bg=COL_WHITE, padx=18, pady=14)
+        wrap.pack(fill="both", expand=True)
+
         tk.Label(
-            d,
-            text="คำสั่งสำหรับเครื่อง Linux (เปิด Terminal ในโฟลเดอร์นี้):\n\n"
-                 "• ติดตั้ง VPN เข้าบ้าน (Tailscale ฟรี ทะลุเราเตอร์ NT):\n"
-                 "    ./setup-vpn.sh\n\n"
-                 "• เปิดระบบตรวจจับคนอัตโนมัติ 24 ชม. ทันทีที่เปิดเครื่อง (systemd):\n"
-                 "    ./install-service.sh\n\n"
-                 "• ดูสถานะการทำงานเบื้องหลัง:\n"
-                 "    systemctl status cctv-monitor",
-            bg=COL_WHITE, fg=COL_TEXT, font=self.f_norm, justify="left"
-        ).pack(anchor="w", padx=20, pady=20)
-        tk.Button(d, text="ปิด", command=d.destroy, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=20, pady=8).pack(pady=8)
+            wrap,
+            text="คำสั่งสำหรับเครื่อง Linux (คลุมดำคัดลอก หรือกดปุ่ม 'คัดลอก' ไปวางใน Terminal ได้ทันที):",
+            bg=COL_WHITE,
+            fg=COL_TEXT,
+            font=self.f_bold,
+            anchor="w",
+        ).pack(fill="x", pady=(0, 8))
+
+        lbl_copied = tk.Label(wrap, text="เคล็ดลับ: ใน Terminal กด Ctrl+Shift+V เพื่อวางคำสั่งแล้วกด Enter", bg=COL_WHITE, fg=COL_SUB, font=self.f_norm, anchor="w")
+        lbl_copied.pack(fill="x", pady=(0, 8))
+
+        commands = [
+            (
+                "1. ติดตั้ง VPN เข้าบ้าน (Tailscale ฟรี ทะลุเราเตอร์ NT):",
+                f"{cd_prefix}./setup-vpn.sh",
+            ),
+            (
+                "2. เปิดระบบตรวจจับคนอัตโนมัติ 24 ชม. ทันทีที่เปิดเครื่อง (systemd):",
+                f"{cd_prefix}./install-service.sh",
+            ),
+            (
+                "3. ดูสถานะการทำงานเบื้องหลัง:",
+                "systemctl status cctv-monitor",
+            ),
+            (
+                "4. อัปเดตโปรแกรม Linux เป็นเวอร์ชันล่าสุด (v1.1.0 • เก็บค่าตั้งค่าเดิมไว้ครบ):",
+                "wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.1.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run",
+            ),
+        ]
+
+        def _make_copy_handler(cmd_text, btn_widget):
+            def _do():
+                self._copy_to_clipboard(cmd_text)
+                lbl_copied.configure(text="คัดลอกคำสั่งแล้ว! นำไปวางใน Terminal (Ctrl+Shift+V) แล้วกด Enter ได้เลย", fg=COL_GREEN)
+                btn_widget.configure(text="คัดลอกแล้ว ✓", bg=COL_GREEN)
+                d.after(1800, lambda: btn_widget.winfo_exists() and btn_widget.configure(text="คัดลอก", bg=COL_BLUE))
+            return _do
+
+        for title_txt, cmd_txt in commands:
+            tk.Label(wrap, text=title_txt, bg=COL_WHITE, fg=COL_TEXT, font=self.f_bold, anchor="w").pack(fill="x", pady=(6, 3))
+            row = tk.Frame(wrap, bg=COL_WHITE)
+            row.pack(fill="x", pady=(0, 4))
+
+            var = tk.StringVar(value=cmd_txt)
+            ent = tk.Entry(
+                row,
+                textvariable=var,
+                font=self.f_mono,
+                fg="#A7F3D0",
+                bg="#0F172A",
+                readonlybackground="#0F172A",
+                selectbackground="#2563EB",
+                selectforeground="#FFFFFF",
+                relief="flat",
+                bd=6,
+                highlightthickness=1,
+                highlightbackground="#334155",
+                state="readonly",
+                cursor="xterm",
+            )
+            ent.pack(side="left", fill="x", expand=True)
+            self._bind_copy_menu(ent, get_all_fn=var.get)
+
+            btn_cp = tk.Button(row, text="คัดลอก", bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=6, cursor="hand2")
+            btn_cp.configure(command=_make_copy_handler(cmd_txt, btn_cp))
+            btn_cp.pack(side="left", padx=(8, 0))
+
+        bf = tk.Frame(wrap, bg=COL_WHITE)
+        bf.pack(fill="x", side="bottom", pady=(10, 0))
+        tk.Button(bf, text="ปิด", command=d.destroy, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_bold, relief="flat", padx=20, pady=7, cursor="hand2").pack(side="right")
 
     def _on_close(self):
         for p in self.workers.values():
