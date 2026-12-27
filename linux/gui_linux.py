@@ -562,7 +562,7 @@ class CctvLinuxApp(tk.Tk):
             fields[key] = e
 
         var_cont = tk.BooleanVar(value=bool(cam.get("ContinuousRecord", False)))
-        tk.Checkbutton(d, text="บันทึกวิดีโอต่อเนื่องตลอดเวลา (แยกโฟลเดอร์รายวัน ระบุช่วงเวลาทุก 10 นาที)", variable=var_cont, bg=COL_WHITE, font=self.f_norm).grid(row=5, column=0, columnspan=2, sticky="w", padx=16, pady=8)
+        tk.Checkbutton(d, text="บันทึกวิดีโอต่อเนื่องตลอดเวลา (แบ่งไฟล์ทุก 10 นาที)", variable=var_cont, bg=COL_WHITE, font=self.f_norm).grid(row=5, column=0, columnspan=2, sticky="w", padx=16, pady=8)
 
         def _save():
             prev_cont = bool(cam.get("ContinuousRecord", False))

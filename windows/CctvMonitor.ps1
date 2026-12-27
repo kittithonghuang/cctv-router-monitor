@@ -875,8 +875,8 @@ function Show-CameraEditDialog([int]$idx) {
     $fPath = Add-Field 'เส้นทางภาพ:' $cam.Path
 
     $chkCont = New-Object System.Windows.Forms.CheckBox
-    $chkCont.Text = 'บันทึกวิดีโอต่อเนื่องลงเครื่องตลอดเวลา (แยกโฟลเดอร์รายวัน ระบุช่วงเวลาทุก 10 นาที)'
-    $chkCont.Location = '20,235'; $chkCont.Size = '440,28'; $chkCont.Font = $subFont
+    $chkCont.Text = 'บันทึกวิดีโอต่อเนื่องลงเครื่องตลอดเวลา (แบ่งไฟล์ทุก 10 นาที)'
+    $chkCont.Location = '20,235'; $chkCont.Size = '430,28'; $chkCont.Font = $subFont
     $chkCont.Checked = [bool]$cam.ContinuousRecord
 
     $btnWeb = New-Object System.Windows.Forms.Button
