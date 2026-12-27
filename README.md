@@ -23,7 +23,12 @@
 
 1. **Android APK:** `CCTV-Monitor-Mobile.apk` — ติดตั้งบนมือถือ Android แล้วสแกน QR จากหน้าจอคอมเพื่อเชื่อมต่อทันที
 2. **Windows Package:** `CCTV-Monitor-Windows.zip` — แตกไฟล์แล้วเปิด `CctvMonitor.exe`
-3. **Linux Package:** `CCTV-Monitor-Linux.tar.gz` หรือ `CCTV-Monitor-Linux.zip` — แตกไฟล์แล้วรัน `./install.sh`
+3. **Linux 1-File Auto-Installer:**
+   - `cctv-monitor_1.0.0_all.deb` — ไฟล์เดียวดับเบิลคลิกติดตั้งบน Ubuntu / Debian / Linux Mint
+   - `CCTV-Monitor-Linux-Installer.run` — ไฟล์เดียวติดตั้งอัตโนมัติใช้ได้ทุก Linux (`bash CCTV-Monitor-Linux-Installer.run`)
+   - *(มีไฟล์แตกเอง `CCTV-Monitor-Linux.tar.gz` / `.zip` ให้เลือกด้วย)*
+
+> **ศูนย์ดาวน์โหลดออนไลน์:** https://cctv-router-monitor-hub.pages.dev
 
 ---
 
@@ -35,15 +40,16 @@
 3. ดับเบิลคลิก `CctvMonitor.exe` หรือ `Start-CctvMonitor.bat`
 4. กด **ค้นหากล้องอัตโนมัติ** -> ตั้งรหัสผ่านกล้อง -> กด **แจ้งเตือน Telegram** ใส่ HTTP API Token จาก `@BotFather`
 
-### 2. บน Linux
+### 2. บน Linux (ไฟล์เดียวติดตั้งอัตโนมัติ)
+**วิธีที่ 1 — คำสั่งเดียวทุก Linux:**
 ```bash
-tar -xzf CCTV-Monitor-Linux.tar.gz
-cd CCTV-Monitor-Linux
-chmod +x *.sh
-./install.sh
-./start.sh
+curl -fsSL https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.0.0/CCTV-Monitor-Linux-Installer.run -o cctv-install.run && bash cctv-install.run
 ```
-หากต้องการให้รันเฝ้าระวัง 24 ชั่วโมงอัตโนมัติเมื่อเปิดเครื่อง รัน `./install-service.sh` และตั้งค่าดูจากนอกบ้านด้วย `./setup-vpn.sh`
+**วิธีที่ 2 — ดับเบิลคลิกไฟล์ `.deb` (Ubuntu / Debian / Mint):**
+```bash
+sudo apt install ./cctv-monitor_1.0.0_all.deb
+```
+หากต้องการให้รันเฝ้าระวัง 24 ชั่วโมงอัตโนมัติเมื่อเปิดเครื่อง รัน `~/CCTV-Monitor/install-service.sh` และตั้งค่าดูจากนอกบ้านด้วย `~/CCTV-Monitor/setup-vpn.sh`
 
 ### 3. แอปมือถือ Android
 - ติดตั้งไฟล์ `CCTV-Monitor-Mobile.apk` จากหน้า **Releases** (หรือเปิดโฟลเดอร์ `android/` ด้วย Android Studio เพื่อบิลด์เอง)

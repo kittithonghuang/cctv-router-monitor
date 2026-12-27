@@ -36,7 +36,7 @@ if [ "$ARCH" = "x86_64" ]; then
 else
     "$APP_DIR/.venv/bin/python" -m pip install torch torchvision
 fi
-"$APP_DIR/.venv/bin/python" -m pip install ultralytics opencv-python requests imageio-ffmpeg
+"$APP_DIR/.venv/bin/python" -m pip install ultralytics opencv-python requests imageio-ffmpeg qrcode Pillow
 
 # 4. ตั้งสิทธิ์ไฟล์และสร้างไอคอนบนหน้าจอ Desktop
 echo "[4/4] กำลังสร้างไอคอนเปิดโปรแกรมบนหน้าจอ Desktop..."
