@@ -232,12 +232,104 @@ def resolve_camera_stream(cam: dict, config_path: str = "", cam_idx: int = -1):
     return None, None, "", ""
 
 
+def save_jpeg_unicode(out_path: str, img, quality: int = 90) -> bool:
+    """Save JPEG safely to Unicode/Thai paths on Windows and Linux."""
+    try:
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        if not ok:
+            return False
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        with open(out_path, "wb") as f:
+            f.write(buf.tobytes())
+        return True
+    except Exception as ex:
+        log(f"บันทึกภาพไม่สำเร็จ ({os.path.basename(out_path)}): {ex}")
+        return False
+
+
 def get_ffmpeg_exe() -> str:
     try:
         import imageio_ffmpeg
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
         return ""
+
+
+class ContinuousH264Writer:
+    """Writes continuous H.264 MP4 segments via bundled FFmpeg (plays in mobile/web/VLC), with mp4v fallback."""
+
+    def __init__(self, out_path: str, fps: float, width: int, height: int):
+        self.out_path = out_path
+        self.ew = (width // 2) * 2
+        self.eh = (height // 2) * 2
+        self.proc = None
+        self.cv_writer = None
+        ffmpeg = get_ffmpeg_exe()
+        if ffmpeg and os.path.exists(ffmpeg):
+            try:
+                cmd = [
+                    ffmpeg, "-y",
+                    "-f", "rawvideo", "-vcodec", "rawvideo",
+                    "-pix_fmt", "bgr24", "-s", f"{self.ew}x{self.eh}",
+                    "-r", f"{max(fps, 5.0):.2f}",
+                    "-i", "-",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
+                    "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                    out_path,
+                ]
+                self.proc = subprocess.Popen(
+                    cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=0x08000000 if os.name == "nt" else 0,
+                )
+                return
+            except Exception as ex:
+                log(f"เปิดตัวบันทึก 24 ชม. H.264 ไม่สำเร็จ ใช้ mp4v แทน: {ex}")
+                self.proc = None
+        self.cv_writer = cv2.VideoWriter(out_path, cv2.VideoWriter_fourcc(*"mp4v"), max(fps, 5.0), (self.ew, self.eh))
+
+    def write(self, frame):
+        if frame.shape[1] != self.ew or frame.shape[0] != self.eh:
+            frame = cv2.resize(frame, (self.ew, self.eh))
+        if self.proc is not None:
+            try:
+                if self.proc.poll() is None and self.proc.stdin is not None:
+                    self.proc.stdin.write(frame.tobytes())
+                    return
+            except Exception:
+                self.close()
+                return
+        if self.cv_writer is not None:
+            self.cv_writer.write(frame)
+
+    def close(self, final_path: str = ""):
+        if self.proc is not None:
+            p = self.proc
+            self.proc = None
+            try:
+                if p.stdin:
+                    p.stdin.close()
+            except Exception:
+                pass
+            try:
+                p.wait(timeout=10)
+            except Exception:
+                try:
+                    p.terminate()
+                except Exception:
+                    pass
+        if self.cv_writer is not None:
+            try:
+                self.cv_writer.release()
+            except Exception:
+                pass
+            self.cv_writer = None
+        if final_path and final_path != self.out_path and os.path.exists(self.out_path):
+            try:
+                os.replace(self.out_path, final_path)
+                self.out_path = final_path
+            except Exception as ex:
+                log(f"เปลี่ยนชื่อไฟล์ช่วงเวลาไม่สำเร็จ: {ex}")
+        return self.out_path
 
 
 def write_mp4_clip(frames: list, out_path: str, fps: float = 10.0) -> bool:
@@ -470,6 +562,27 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
         # Continuous recording state
         cont_writer = None
         cont_seg_start = 0.0
+        cont_seg_start_dt = None
+        cont_seg_dir = ""
+        last_cleanup_time = time.time()
+        if continuous_rec:
+            mode_lbl = "AI + บันทึกตลอดเวลา" if detect_enabled else "บันทึกตลอดเวลา (ประหยัด CPU)"
+            log(f"{cam_name}: เริ่มทำงานโหมด {mode_lbl} (เก็บแยกในโฟลเดอร์ บันทึกตลอดเวลา แบ่งทุก 10 นาที)")
+
+        def finish_cont_segment(end_dt):
+            nonlocal cont_writer, cont_seg_start_dt, cont_seg_dir
+            if cont_writer is None:
+                return
+            w = cont_writer
+            cont_writer = None
+            s_dt = cont_seg_start_dt or end_dt
+            day_str = s_dt.strftime("%Y-%m-%d")
+            s_time = s_dt.strftime("%H-%M-%S")
+            e_time = end_dt.strftime("%H-%M-%S")
+            final_name = f"cam{cam_idx + 1}_บันทึกตลอดเวลา_วันที่_{day_str}_เวลา_{s_time}_ถึง_{e_time}.mp4"
+            final_path = os.path.join(cont_seg_dir, final_name) if cont_seg_dir else ""
+            saved = w.close(final_path)
+            log(f"{cam_name}: บันทึกช่วงเวลาเสร็จสิ้น -> {day_str}/บันทึกตลอดเวลา/{os.path.basename(saved)}")
 
         win_title = f"CCTV Live - Cam {cam_idx + 1} ({cam_ip}) [Press Q to close]"
         frame = first_frame
@@ -614,12 +727,13 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                             event_end_x = cx_norm
                             event_frames = list(pre_buffer)
 
-                            day_dir = os.path.join(rec_root, now_dt.strftime("%Y-%m-%d"))
-                            os.makedirs(day_dir, exist_ok=True)
-                            stamp = now_dt.strftime("%Y%m%d_%H%M%S")
-                            event_photo_path = os.path.join(day_dir, f"cam{cam_idx + 1}_{stamp}.jpg")
+                            day_str = now_dt.strftime("%Y-%m-%d")
+                            alert_dir = os.path.join(rec_root, day_str, "แจ้งเตือนตรวจพบคน")
+                            os.makedirs(alert_dir, exist_ok=True)
+                            t_str = now_dt.strftime("%H-%M-%S")
+                            event_photo_path = os.path.join(alert_dir, f"cam{cam_idx + 1}_แจ้งเตือน_วันที่_{day_str}_เวลา_{t_str}.jpg")
                             snap = draw_overlay(work_frame, boxes, cam_ascii, is_recording=True)
-                            cv2.imwrite(event_photo_path, snap, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                            save_jpeg_unicode(event_photo_path, snap, 90)
 
                             zone_txt = describe_zone(cx_norm)
                             log(f"ตรวจพบคน! {cam_name}: {count} คน ({int(top_conf * 100)}%) {zone_txt} — บันทึกภาพและกำลังอัดคลิป 10 วิ")
@@ -650,15 +764,25 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                     if event_active:
                         event_frames.append(rec_fr)
                     if continuous_rec:
-                        if cont_writer is None or (now_t - cont_seg_start) >= 600:
+                        if (now_t - last_cleanup_time) >= 3600:
+                            last_cleanup_time = now_t
+                            cleanup_old_recordings(rec_root, keep_days)
+                        day_changed = (cont_seg_start_dt is not None and cont_seg_start_dt.strftime("%Y-%m-%d") != now_dt.strftime("%Y-%m-%d"))
+                        if cont_writer is None or (now_t - cont_seg_start) >= 600 or day_changed:
                             if cont_writer is not None:
-                                cont_writer.release()
-                            cdir = os.path.join(rec_root, now_dt.strftime("%Y-%m-%d"), "continuous")
-                            os.makedirs(cdir, exist_ok=True)
-                            cpath = os.path.join(cdir, f"cam{cam_idx + 1}_{now_dt.strftime('%H%M%S')}.mp4")
+                                finish_cont_segment(now_dt)
+                            day_str = now_dt.strftime("%Y-%m-%d")
+                            cont_seg_dir = os.path.join(rec_root, day_str, "บันทึกตลอดเวลา")
+                            os.makedirs(cont_seg_dir, exist_ok=True)
+                            cont_seg_start_dt = now_dt
+                            s_time = now_dt.strftime("%H-%M-%S")
+                            est_end = (now_dt + datetime.timedelta(minutes=10)).strftime("%H-%M-%S")
+                            cname = f"cam{cam_idx + 1}_บันทึกตลอดเวลา_วันที่_{day_str}_เวลา_{s_time}_ถึง_{est_end}.mp4"
+                            cpath = os.path.join(cont_seg_dir, cname)
                             ch, cw = rec_fr.shape[:2]
-                            cont_writer = cv2.VideoWriter(cpath, cv2.VideoWriter_fourcc(*"mp4v"), target_fps, (cw, ch))
+                            cont_writer = ContinuousH264Writer(cpath, target_fps, cw, ch)
                             cont_seg_start = now_t
+                            log(f"{cam_name}: เริ่มบันทึกตลอดเวลา -> {day_str}/บันทึกตลอดเวลา/{cname}")
                         cont_writer.write(rec_fr)
 
                 # Finish event clip & send video to Telegram
@@ -671,10 +795,13 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                     clip_sec = max(1.0, len(clip_frames) / target_fps)
                     move_txt = describe_movement(event_start_x, event_end_x)
 
-                    day_dir = os.path.join(rec_root, event_start_dt.strftime("%Y-%m-%d"))
-                    os.makedirs(day_dir, exist_ok=True)
-                    vname = f"cam{cam_idx + 1}_{event_start_dt.strftime('%Y%m%d_%H%M%S')}.mp4"
-                    vpath = os.path.join(day_dir, vname)
+                    day_str = event_start_dt.strftime("%Y-%m-%d")
+                    alert_dir = os.path.join(rec_root, day_str, "แจ้งเตือนตรวจพบคน")
+                    os.makedirs(alert_dir, exist_ok=True)
+                    t_start = event_start_dt.strftime("%H-%M-%S")
+                    t_end = clip_end_dt.strftime("%H-%M-%S")
+                    vname = f"cam{cam_idx + 1}_แจ้งเตือน_วันที่_{day_str}_เวลา_{t_start}_ถึง_{t_end}.mp4"
+                    vpath = os.path.join(alert_dir, vname)
 
                     if event_max_persons > 0:
                         vid_caption = (
@@ -743,7 +870,7 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
             stop_tg.set()
             cap.release()
             if cont_writer is not None:
-                cont_writer.release()
+                finish_cont_segment(datetime.datetime.now())
             if show_window:
                 cv2.destroyAllWindows()
         if show_window and not detect_enabled:
@@ -771,9 +898,10 @@ def run_test_alert(cfg: dict, cam_idx: int, config_path: str):
 
     model = load_yolo_model(script_dir)
     start_dt = datetime.datetime.now()
-    day_dir = os.path.join(rec_root, start_dt.strftime("%Y-%m-%d"))
-    os.makedirs(day_dir, exist_ok=True)
-    stamp = start_dt.strftime("%Y%m%d_%H%M%S")
+    day_str = start_dt.strftime("%Y-%m-%d")
+    alert_dir = os.path.join(rec_root, day_str, "แจ้งเตือนตรวจพบคน")
+    os.makedirs(alert_dir, exist_ok=True)
+    t_str = start_dt.strftime("%H-%M-%S")
 
     # Run YOLO on first frame
     res = model.predict(first_frame, classes=[0], conf=0.45, imgsz=416, verbose=False)[0]
@@ -783,10 +911,10 @@ def run_test_alert(cfg: dict, cam_idx: int, config_path: str):
             x1, y1, x2, y2 = [int(v) for v in b.xyxy[0].tolist()]
             boxes.append((x1, y1, x2, y2, float(b.conf[0])))
 
-    photo_name = f"test_cam{cam_idx + 1}_{stamp}.jpg"
-    photo_path = os.path.join(day_dir, photo_name)
+    photo_name = f"test_cam{cam_idx + 1}_แจ้งเตือน_วันที่_{day_str}_เวลา_{t_str}.jpg"
+    photo_path = os.path.join(alert_dir, photo_name)
     snap = draw_overlay(first_frame, boxes, cam_ascii, is_recording=True)
-    cv2.imwrite(photo_path, snap, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    save_jpeg_unicode(photo_path, snap, 90)
 
     detect_txt = (
         f"ตรวจพบบุคคล {len(boxes)} คน (ความมั่นใจ {int(max(b[4] for b in boxes) * 100)}%)"
@@ -827,8 +955,8 @@ def run_test_alert(cfg: dict, cam_idx: int, config_path: str):
 
     end_dt = datetime.datetime.now()
     clip_sec = max(1.0, len(frames) / target_fps)
-    vid_name = f"test_cam{cam_idx + 1}_{stamp}.mp4"
-    vid_path = os.path.join(day_dir, vid_name)
+    vid_name = f"test_cam{cam_idx + 1}_แจ้งเตือน_วันที่_{day_str}_เวลา_{t_str}_ถึง_{end_dt.strftime('%H-%M-%S')}.mp4"
+    vid_path = os.path.join(alert_dir, vid_name)
     ok_vid = False
     if write_mp4_clip(frames, vid_path, target_fps):
         vid_cap = (
@@ -850,7 +978,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
     ap.add_argument("--cam", type=int, default=0)
-    ap.add_argument("--mode", choices=["live", "watch", "probe", "test-alert"], default="watch")
+    ap.add_argument("--mode", choices=["live", "watch", "record", "probe", "test-alert"], default="watch")
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--continuous", action="store_true")
     ap.add_argument("--log", default="")
@@ -882,6 +1010,8 @@ def main():
 
     if args.mode == "live":
         run_watch(cfg, args.cam, args.config, show_window=True, detect_enabled=False, continuous_rec=args.continuous)
+    elif args.mode == "record":
+        run_watch(cfg, args.cam, args.config, show_window=False, detect_enabled=False, continuous_rec=True)
     else:
         cont = args.continuous or bool(cfg["Cameras"][args.cam].get("ContinuousRecord"))
         run_watch(cfg, args.cam, args.config, show_window=args.show, detect_enabled=True, continuous_rec=cont)

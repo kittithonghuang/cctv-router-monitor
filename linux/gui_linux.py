@@ -562,14 +562,32 @@ class CctvLinuxApp(tk.Tk):
             fields[key] = e
 
         var_cont = tk.BooleanVar(value=bool(cam.get("ContinuousRecord", False)))
-        tk.Checkbutton(d, text="บันทึกวิดีโอต่อเนื่องตลอดเวลา (แบ่งไฟล์ทุก 10 นาที)", variable=var_cont, bg=COL_WHITE, font=self.f_norm).grid(row=5, column=0, columnspan=2, sticky="w", padx=16, pady=8)
+        tk.Checkbutton(d, text="บันทึกวิดีโอต่อเนื่องตลอดเวลา (แยกโฟลเดอร์รายวัน ระบุช่วงเวลาทุก 10 นาที)", variable=var_cont, bg=COL_WHITE, font=self.f_norm).grid(row=5, column=0, columnspan=2, sticky="w", padx=16, pady=8)
 
         def _save():
+            prev_cont = bool(cam.get("ContinuousRecord", False))
             for k, e in fields.items():
                 cam[k] = e.get().strip() if k != "Pass" else e.get()
             cam["ContinuousRecord"] = var_cont.get()
             save_config(self.cfg)
             self.log(f"บันทึกการตั้งค่า {cam['Name']} แล้ว")
+            if prev_cont != cam["ContinuousRecord"]:
+                if self._is_running(idx):
+                    try:
+                        self.workers[idx].terminate()
+                    except Exception:
+                        pass
+                    self.workers[idx] = None
+                    self.toggle_ai(idx)
+                elif cam["ContinuousRecord"] and cam.get("Ip"):
+                    log_file = os.path.join(LOG_DIR, f"cam{idx + 1}.log")
+                    open(log_file, "w", encoding="utf-8").close()
+                    self.log_pos[idx] = 0
+                    self.workers[idx] = subprocess.Popen(
+                        [PYTHON_BIN, WORKER_PY, "--config", CONFIG_PATH, "--cam", str(idx), "--mode", "record", "--continuous", "--log", log_file],
+                        cwd=SCRIPT_DIR,
+                    )
+                    self.log(f"เริ่มบันทึกตลอดเวลา (แยกโฟลเดอร์ บันทึกตลอดเวลา ระบุช่วงเวลาทุก 10 นาที): {cam['Name']}")
             d.destroy()
             self.refresh_all_async()
 

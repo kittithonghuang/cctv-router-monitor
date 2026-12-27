@@ -875,8 +875,8 @@ function Show-CameraEditDialog([int]$idx) {
     $fPath = Add-Field 'เส้นทางภาพ:' $cam.Path
 
     $chkCont = New-Object System.Windows.Forms.CheckBox
-    $chkCont.Text = 'บันทึกวิดีโอต่อเนื่องลงเครื่องตลอดเวลา (แบ่งไฟล์ทุก 10 นาที)'
-    $chkCont.Location = '20,235'; $chkCont.Size = '430,28'; $chkCont.Font = $subFont
+    $chkCont.Text = 'บันทึกวิดีโอต่อเนื่องลงเครื่องตลอดเวลา (แยกโฟลเดอร์รายวัน ระบุช่วงเวลาทุก 10 นาที)'
+    $chkCont.Location = '20,235'; $chkCont.Size = '440,28'; $chkCont.Font = $subFont
     $chkCont.Checked = [bool]$cam.ContinuousRecord
 
     $btnWeb = New-Object System.Windows.Forms.Button
@@ -919,9 +919,29 @@ function Show-CameraEditDialog([int]$idx) {
         $cam.User = $fUser.Text.Trim()
         $cam.Pass = $fPass.Text
         $cam.Path = if ($fPath.Text.Trim()) { $fPath.Text.Trim().TrimStart('/') } else { 'stream1' }
+        $prevCont = [bool]$cam.ContinuousRecord
         $cam.ContinuousRecord = $chkCont.Checked
         Save-Config
         Add-Log "บันทึกการตั้งค่า $($cam.Name) เรียบร้อยแล้ว"
+        if ($prevCont -ne [bool]$cam.ContinuousRecord) {
+            if (Is-WorkerRunning $idx) {
+                Kill-ProcTree $script:workers[$idx]
+                $script:workers[$idx] = $null
+                Toggle-AiWorker $idx
+                return
+            } elseif ([bool]$cam.ContinuousRecord -and $cam.Ip -and (Test-Path $VenvPython) -and (Test-Path $WorkerPy)) {
+                $logFile = Join-Path $LogDir "cam$($idx + 1).log"
+                [System.IO.File]::WriteAllText($logFile, '', [System.Text.UTF8Encoding]::new($false))
+                $script:logPos[$idx] = 0
+                $psi = New-Object System.Diagnostics.ProcessStartInfo
+                $psi.FileName = $VenvPython
+                $psi.Arguments = "`"$WorkerPy`" --config `"$ConfigPath`" --cam $idx --mode record --continuous --log `"$logFile`""
+                $psi.WorkingDirectory = $ScriptDir
+                $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+                $script:workers[$idx] = [System.Diagnostics.Process]::Start($psi)
+                Add-Log "เริ่มบันทึกตลอดเวลา (แยกโฟลเดอร์ บันทึกตลอดเวลา ระบุวันที่และช่วงเวลาทุก 10 นาที): $($cam.Name)"
+            }
+        }
         Invoke-RefreshAll $true
     }
 }
