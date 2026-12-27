@@ -22,7 +22,9 @@
 สามารถดาวน์โหลดไฟล์สำเร็จรูปได้จากแท็บ **[Releases](../../releases)** ของคลังนี้:
 
 1. **Android APK:** `CCTV-Monitor-Mobile.apk` — ติดตั้งบนมือถือ Android แล้วสแกน QR จากหน้าจอคอมเพื่อเชื่อมต่อทันที
-2. **Windows Package:** `CCTV-Monitor-Windows.zip` — แตกไฟล์แล้วเปิด `CctvMonitor.exe`
+2. **Windows:**
+   - `CCTV-Monitor-Windows-Setup.exe` — ไฟล์เดียวดับเบิลคลิกติดตั้งอัตโนมัติ (สร้างไอคอน Desktop + ตั้งค่า AI ให้อัตโนมัติ)
+   - `CCTV-Monitor-Windows.zip` — ไฟล์บีบอัดสำหรับแตกไฟล์ใช้งานเอง
 3. **Linux 1-File Auto-Installer:**
    - `cctv-monitor_1.0.0_all.deb` — ไฟล์เดียวดับเบิลคลิกติดตั้งบน Ubuntu / Debian / Linux Mint
    - `CCTV-Monitor-Linux-Installer.run` — ไฟล์เดียวติดตั้งอัตโนมัติใช้ได้ทุก Linux (`bash CCTV-Monitor-Linux-Installer.run`)
@@ -40,15 +42,25 @@
 3. ดับเบิลคลิก `CctvMonitor.exe` หรือ `Start-CctvMonitor.bat`
 4. กด **ค้นหากล้องอัตโนมัติ** -> ตั้งรหัสผ่านกล้อง -> กด **แจ้งเตือน Telegram** ใส่ HTTP API Token จาก `@BotFather`
 
-### 2. บน Linux (ไฟล์เดียวติดตั้งอัตโนมัติ)
-**วิธีที่ 1 — คำสั่งเดียวทุก Linux:**
+### 2. บน Linux (ไฟล์เดียวติดตั้งอัตโนมัติผ่าน Terminal)
+**ขั้นเตรียมเครื่อง (กรณีเครื่องยังไม่มี `curl` หรือ `wget`):**
+```bash
+# Ubuntu / Debian / Mint (เลือกติดตั้งตัวใดตัวหนึ่ง)
+sudo apt update && sudo apt install -y curl
+sudo apt update && sudo apt install -y wget
+```
+**วิธีที่ 1 — ติดตั้งอัตโนมัติด้วย `curl`:**
 ```bash
 curl -fsSL https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.0.0/CCTV-Monitor-Linux-Installer.run -o cctv-install.run && bash cctv-install.run
 ```
-**วิธีที่ 2 — ดับเบิลคลิกไฟล์ `.deb` (Ubuntu / Debian / Mint):**
+**วิธีที่ 2 — ติดตั้งอัตโนมัติด้วย `wget` (แนะนำหากเครื่องติดคำเตือน Snap curl):**
 ```bash
-sudo apt install ./cctv-monitor_1.0.0_all.deb
+wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.0.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run
 ```
+**วิธีแก้ปัญหาที่พบบ่อยบน Linux:**
+- หากขึ้น `Caution: You are using the Snap version of curl` -> ให้ใช้คำสั่ง `wget` แทน หรือเปลี่ยนเป็น `curl` ปกติด้วย `sudo snap remove curl && sudo apt update && sudo apt install -y curl`
+- หากขึ้น `bash: cctv-install.run...: No such file or directory` -> เกิดจากวางคำสั่งซ้อนติดท้ายชื่อไฟล์เดิม หากดาวน์โหลดเสร็จแล้วให้พิมพ์ `bash cctv-install.run` หรือคัดลอกคำสั่งใหม่วางในบรรทัดว่าง
+
 หากต้องการให้รันเฝ้าระวัง 24 ชั่วโมงอัตโนมัติเมื่อเปิดเครื่อง รัน `~/CCTV-Monitor/install-service.sh` และตั้งค่าดูจากนอกบ้านด้วย `~/CCTV-Monitor/setup-vpn.sh`
 
 ### 3. แอปมือถือ Android
