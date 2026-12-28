@@ -25,9 +25,9 @@
 2. **Windows:**
    - `CCTV-Monitor-Windows-Setup.exe` — ไฟล์เดียวดับเบิลคลิกติดตั้งอัตโนมัติ (สร้างไอคอน Desktop + ตั้งค่า AI ให้อัตโนมัติ)
    - `CCTV-Monitor-Windows.zip` — ไฟล์บีบอัดสำหรับแตกไฟล์ใช้งานเอง
-3. **Linux 1-File Auto-Installer (v1.1.0):**
+3. **Linux 1-File Auto-Installer (v1.2.0):**
    - `CCTV-Monitor-Linux-Installer.run` — ไฟล์เดียวติดตั้งและอัปเดตอัตโนมัติใช้ได้ทุก Linux (`bash cctv-install.run` • เก็บค่าตั้งค่า `config.json` เดิมและข้ามการลง AI ซ้ำเมื่ออัปเดต)
-   - `cctv-monitor_1.1.0_all.deb` — ไฟล์เดียวดับเบิลคลิกติดตั้งบน Ubuntu / Debian / Linux Mint
+   - `cctv-monitor_1.2.0_all.deb` — ไฟล์เดียวดับเบิลคลิกติดตั้งบน Ubuntu / Debian / Linux Mint
    - *(มีไฟล์แตกเอง `CCTV-Monitor-Linux.tar.gz` / `.zip` ให้เลือกด้วย)*
 
 > **ศูนย์ดาวน์โหลดออนไลน์:** https://cctv-router-monitor-hub.pages.dev
@@ -42,7 +42,7 @@
 3. ดับเบิลคลิก `CctvMonitor.exe` หรือ `Start-CctvMonitor.bat`
 4. กด **ค้นหากล้องอัตโนมัติ** -> ตั้งรหัสผ่านกล้อง -> กด **แจ้งเตือน Telegram** ใส่ HTTP API Token จาก `@BotFather`
 
-### 2. บน Linux (ไฟล์เดียวติดตั้ง / อัปเดตอัตโนมัติ v1.1.0 ผ่าน Terminal)
+### 2. บน Linux (ไฟล์เดียวติดตั้ง / อัปเดตอัตโนมัติ v1.2.0 ผ่าน Terminal)
 **ขั้นเตรียมเครื่อง (กรณีเครื่องยังไม่มี `wget` หรือ `curl`):**
 ```bash
 # Ubuntu / Debian / Mint (เลือกติดตั้งตัวใดตัวหนึ่ง)
@@ -51,11 +51,11 @@ sudo apt update && sudo apt install -y curl
 ```
 **วิธีที่ 1 — ติดตั้ง/อัปเดตอัตโนมัติด้วย `wget` (แนะนำ ไม่ติดคำเตือน Snap curl):**
 ```bash
-wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.1.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run
+wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.2.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run
 ```
 **วิธีที่ 2 — ติดตั้ง/อัปเดตอัตโนมัติด้วย `curl`:**
 ```bash
-curl -fsSL https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.1.0/CCTV-Monitor-Linux-Installer.run -o cctv-install.run && bash cctv-install.run
+curl -fsSL https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.2.0/CCTV-Monitor-Linux-Installer.run -o cctv-install.run && bash cctv-install.run
 ```
 **วิธีแก้ปัญหาที่พบบ่อยบน Linux:**
 - หากขึ้น `Caution: You are using the Snap version of curl` -> ให้ใช้คำสั่ง `wget` แทน หรือเปลี่ยนเป็น `curl` ปกติด้วย `sudo snap remove curl && sudo apt update && sudo apt install -y curl`

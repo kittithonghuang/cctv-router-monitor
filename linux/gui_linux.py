@@ -10,6 +10,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+import urllib.parse
 import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -24,6 +26,7 @@ CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
 VENV_PY = os.path.join(SCRIPT_DIR, ".venv", "bin", "python")
 PYTHON_BIN = VENV_PY if os.path.exists(VENV_PY) else sys.executable
 WORKER_PY = os.path.join(SCRIPT_DIR, "ai_worker.py")
+MOBILE_PY = os.path.join(SCRIPT_DIR, "mobile_server.py")
 REC_DIR = os.path.join(SCRIPT_DIR, "recordings")
 LOG_DIR = os.path.join(SCRIPT_DIR, "logs")
 os.makedirs(REC_DIR, exist_ok=True)
@@ -171,26 +174,53 @@ def signal_text(ms):
     return f"สัญญาณค่อนข้างช้า ({ms} ms)"
 
 
+def get_tailscale_ip():
+    for exe in ("tailscale", "/usr/bin/tailscale", "/usr/local/bin/tailscale"):
+        try:
+            out = subprocess.check_output([exe, "ip", "-4"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+            ip = out.strip().splitlines()[0].strip()
+            if re.match(r"^\d+\.\d+\.\d+\.\d+$", ip):
+                return ip
+        except Exception:
+            continue
+    return ""
+
+
+def build_rtsp_url(cam):
+    ip = (cam.get("Ip") or "").strip()
+    user = (cam.get("User") or "").strip()
+    pw = cam.get("Pass") or ""
+    path = (cam.get("Path") or "stream1").strip().lstrip("/")
+    if user:
+        u = urllib.parse.quote(user, safe="")
+        auth = f"{u}:{urllib.parse.quote(pw, safe='')}@" if pw else f"{u}@"
+    else:
+        auth = ""
+    return f"rtsp://{auth}{ip}:554/{path}"
+
+
 class CctvLinuxApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.cfg = load_config()
         self.workers = {}
+        self.worker_modes = {}
+        self.mobile_proc = None
         self.log_pos = {}
         self.prev_state = {}
         self.busy = False
         self.cards = []
 
-        self.title("CCTV & Router Monitor v1.1.0 (Linux) — ระบบตรวจจับคนและเราเตอร์ 4 กล้อง")
+        self.title("CCTV & Router Monitor v1.2.0 (Linux) — ระบบตรวจจับคน บันทึก 24 ชม. และดูผ่านมือถือ")
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         self.compact = sh <= 820
-        win_w = min(1080, max(900, sw - 40))
+        win_w = min(1120, max(940, sw - 40))
         win_h = min(740, max(540, sh - 84))
         pos_x = max(0, (sw - win_w) // 2)
         pos_y = max(0, (sh - win_h - 40) // 2)
         self.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
-        self.minsize(880, 520)
+        self.minsize(900, 520)
         self.configure(bg=COL_BG)
 
         icon_png = os.path.join(SCRIPT_DIR, "app.png")
@@ -201,7 +231,7 @@ class CctvLinuxApp(tk.Tk):
             except Exception:
                 pass
 
-        self.f_title = ("Sans", 14 if self.compact else 15, "bold")
+        self.f_title = ("Sans", 13 if self.compact else 15, "bold")
         self.f_card = ("Sans", 11 if self.compact else 12, "bold")
         self.f_bold = ("Sans", 9 if self.compact else 10, "bold")
         self.f_norm = ("Sans", 9 if self.compact else 10)
@@ -211,10 +241,12 @@ class CctvLinuxApp(tk.Tk):
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        self.log("เปิดระบบ CCTV & Router Monitor v1.1.0 (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
+        self.log("เปิดระบบ CCTV & Router Monitor v1.2.0 (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
         self.after(300, self.refresh_all_async)
+        self.after(600, self.start_mobile_server)
         self.after(1200, self.auto_discover_async)
         self.after(1500, self._poll_logs)
+        self.after(1800, self._auto_start_continuous)
         self.after(10000, self._periodic_refresh)
 
     def _copy_to_clipboard(self, text):
@@ -283,18 +315,19 @@ class CctvLinuxApp(tk.Tk):
 
         left = tk.Frame(hdr, bg=COL_WHITE)
         left.pack(side="left", fill="y")
-        tk.Label(left, text="ระบบกล้องวงจรปิดและเราเตอร์ (Linux v1.1.0)", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
+        tk.Label(left, text="ระบบกล้องวงจรปิดและเราเตอร์ (Linux v1.2.0)", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
         self.lbl_sub = tk.Label(left, text="กำลังตรวจสอบสถานะ...", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
         self.lbl_sub.pack(anchor="w")
 
         btns = tk.Frame(hdr, bg=COL_WHITE)
         btns.pack(side="right")
-        self.btn_scan = tk.Button(btns, text="ค้นหากล้องอัตโนมัติ", command=self.auto_discover_async, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2")
+        self.btn_scan = tk.Button(btns, text="ค้นหากล้อง", command=self.auto_discover_async, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2")
         self.btn_scan.pack(side="left", padx=3)
-        tk.Button(btns, text="แจ้งเตือน Telegram", command=self.open_telegram_dialog, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
-        tk.Button(btns, text="ไฟล์ที่บันทึก", command=self.open_rec_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
-        tk.Button(btns, text="VPN / 24 ชม.", command=self.open_vpn_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
-        tk.Button(btns, text="คู่มือใช้งาน", command=self.open_help_dialog, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="เปิดดูบนมือถือ", command=self.open_mobile_dialog, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="แจ้งเตือน Telegram", command=self.open_telegram_dialog, bg="#0F766E", fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="ไฟล์ที่บันทึก", command=self.open_rec_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=9, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="VPN / 24 ชม.", command=self.open_vpn_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=9, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        tk.Button(btns, text="คู่มือใช้งาน", command=self.open_help_dialog, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=9, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
 
         body = tk.Frame(self, bg=COL_BG, padx=14, pady=pad_y)
         body.pack(fill="both", expand=True)
@@ -438,13 +471,20 @@ class CctvLinuxApp(tk.Tk):
 
         online_cnt = 0
         ai_cnt = 0
+        rec_cnt = 0
         for i, res in enumerate(c_res):
             cam = self.cfg["Cameras"][i]
             ui = self.cards[i]
             ui["name"].configure(text=cam.get("Name") or f"กล้อง {i + 1}")
             running = self._is_running(i)
-            if running:
+            wmode = self.worker_modes.get(i, "") if running else ""
+            ai_running = running and wmode == "watch"
+            rec_only = running and wmode == "record"
+            cont_on = bool(cam.get("ContinuousRecord", False))
+            if ai_running:
                 ai_cnt += 1
+            if rec_only or (ai_running and cont_on):
+                rec_cnt += 1
             if not cam.get("Ip"):
                 ui["strip"].configure(bg=COL_GRAY)
                 ui["pill"].configure(text="● รอเชื่อมต่อ", bg=COL_GRAY_BG, fg=COL_SUB)
@@ -455,14 +495,22 @@ class CctvLinuxApp(tk.Tk):
                 ui["ai"].configure(state="disabled", text="ตรวจจับคน", bg=COL_GRAY_BG, fg=COL_SUB)
                 continue
             ui["live"].configure(state="normal", bg=COL_BLUE, fg="white")
-            ui["ai"].configure(state="normal", text=("หยุดตรวจจับ" if running else "ตรวจจับคน"), bg=(COL_RED if running else COL_GREEN), fg="white")
+            ui["ai"].configure(state="normal", text=("หยุดตรวจจับ" if ai_running else "ตรวจจับคน"), bg=(COL_RED if ai_running else COL_GREEN), fg="white")
             if res and res["online"]:
                 online_cnt += 1
                 ui["strip"].configure(bg=COL_GREEN)
                 ui["pill"].configure(text="● ออนไลน์", bg=COL_GREEN_BG, fg=COL_GREEN)
                 ui["info_var"].set(f"IP: {cam['Ip']}  •  {signal_text(res['ms'])}")
                 ui["info"].configure(fg=COL_TEXT)
-                ui["hint"].configure(text=("กำลังตรวจจับคน + บันทึกอัตโนมัติ" if running else "พร้อมดูภาพสด และตรวจจับคน AI"), fg=(COL_BLUE if running else COL_GREEN))
+                if ai_running and cont_on:
+                    hint_txt, hint_fg = "กำลังตรวจจับคน + บันทึกต่อเนื่องทุก 10 นาที", COL_BLUE
+                elif ai_running:
+                    hint_txt, hint_fg = "กำลังตรวจจับคน + บันทึกเหตุการณ์อัตโนมัติ", COL_BLUE
+                elif rec_only:
+                    hint_txt, hint_fg = "กำลังบันทึกตลอด 24 ชม. (แบ่งไฟล์ทุก 10 นาที)", COL_TEAL
+                else:
+                    hint_txt, hint_fg = "พร้อมดูภาพสด และตรวจจับคน AI", COL_GREEN
+                ui["hint"].configure(text=hint_txt, fg=hint_fg)
             else:
                 ui["strip"].configure(bg=COL_RED)
                 ui["pill"].configure(text="● ออฟไลน์", bg=COL_RED_BG, fg=COL_RED)
@@ -473,7 +521,8 @@ class CctvLinuxApp(tk.Tk):
         r_txt = "เราเตอร์ปกติ" if (r_res and r_res["online"]) else "เราเตอร์ออฟไลน์"
         tg = self.cfg.get("Telegram", {})
         tg_txt = "Telegram พร้อม" if (tg.get("BotToken") and tg.get("ChatId")) else "ยังไม่ตั้ง Telegram"
-        self.lbl_sub.configure(text=f"{r_txt} • กล้องออนไลน์ {online_cnt}/4 • AI ทำงาน {ai_cnt} ตัว • {tg_txt}")
+        rec_txt = f" • บันทึก 24 ชม. {rec_cnt} ตัว" if rec_cnt else ""
+        self.lbl_sub.configure(text=f"{r_txt} • กล้องออนไลน์ {online_cnt}/4 • AI {ai_cnt} ตัว{rec_txt} • {tg_txt}")
 
     def auto_discover_async(self):
         if self.busy:
@@ -526,33 +575,109 @@ class CctvLinuxApp(tk.Tk):
             self.log(f"ค้นหาเสร็จแล้ว: เจอกล้อง {len(found_cams)} ตัว (เพิ่มใหม่อัตโนมัติ {added} ตัว)")
         finally:
             self.busy = False
-            self.after(0, lambda: self.btn_scan.configure(state="normal", text="ค้นหากล้องอัตโนมัติ"))
+            self.after(0, lambda: self.btn_scan.configure(state="normal", text="ค้นหากล้อง"))
             self.after(100, self.refresh_all_async)
 
-    def open_live(self, idx):
-        save_config(self.cfg)
-        self.log(f"เปิดหน้าต่างภาพสด {self.cfg['Cameras'][idx]['Name']} (กด Q เพื่อปิดหน้าต่างภาพ)")
-        subprocess.Popen([PYTHON_BIN, WORKER_PY, "--config", CONFIG_PATH, "--cam", str(idx), "--mode", "live"], cwd=SCRIPT_DIR)
+    def start_mobile_server(self):
+        if self.mobile_proc is not None and self.mobile_proc.poll() is None:
+            return
+        if check_port("127.0.0.1", 8088, 0.3):
+            return
+        if not os.path.exists(MOBILE_PY):
+            return
+        try:
+            self.mobile_proc = subprocess.Popen(
+                [PYTHON_BIN, MOBILE_PY, "--port", "8088"],
+                cwd=SCRIPT_DIR,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            _, lan = detect_router_and_local_ip()
+            if lan:
+                self.log(f"เปิดเซิร์ฟเวอร์ดูผ่านมือถือพร้อมแล้ว: http://{lan}:8088/")
+        except Exception as ex:
+            self.log(f"เปิดเซิร์ฟเวอร์ดูผ่านมือถือไม่สำเร็จ: {ex}")
 
-    def toggle_ai(self, idx):
-        if self._is_running(idx):
+    def _stop_worker(self, idx, wait=False):
+        p = self.workers.get(idx)
+        self.workers[idx] = None
+        self.worker_modes.pop(idx, None)
+        if p is not None and p.poll() is None:
             try:
-                self.workers[idx].terminate()
+                p.terminate()
             except Exception:
                 pass
-            self.workers[idx] = None
-            self.log(f"หยุดตรวจจับคนของ {self.cfg['Cameras'][idx]['Name']} แล้ว")
-            self.refresh_all_async()
-            return
+            if wait:
+                try:
+                    p.wait(timeout=3.5)
+                except Exception:
+                    try:
+                        p.kill()
+                    except Exception:
+                        pass
+            else:
+                def _reap(proc):
+                    try:
+                        proc.wait(timeout=5.0)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                threading.Thread(target=_reap, args=(p,), daemon=True).start()
+
+    def _start_worker(self, idx, mode):
         save_config(self.cfg)
         log_file = os.path.join(LOG_DIR, f"cam{idx + 1}.log")
         open(log_file, "w", encoding="utf-8").close()
         self.log_pos[idx] = 0
-        self.workers[idx] = subprocess.Popen(
-            [PYTHON_BIN, WORKER_PY, "--config", CONFIG_PATH, "--cam", str(idx), "--mode", "watch", "--log", log_file],
-            cwd=SCRIPT_DIR,
-        )
-        self.log(f"เริ่มตรวจจับคน + บันทึกวิดีโอ: {self.cfg['Cameras'][idx]['Name']}...")
+        cmd = [PYTHON_BIN, WORKER_PY, "--config", CONFIG_PATH, "--cam", str(idx), "--mode", mode, "--seg-sec", "600", "--log", log_file]
+        if mode == "record":
+            cmd.append("--continuous")
+        self.workers[idx] = subprocess.Popen(cmd, cwd=SCRIPT_DIR)
+        self.worker_modes[idx] = mode
+
+    def _auto_start_continuous(self):
+        started = 0
+        for idx, cam in enumerate(self.cfg.get("Cameras", [])):
+            if cam.get("Ip") and cam.get("ContinuousRecord") and not self._is_running(idx):
+                self._start_worker(idx, "record")
+                started += 1
+        if started:
+            self.log(f"เริ่มบันทึกตลอด 24 ชม. อัตโนมัติ (แบ่งไฟล์ทุก 10 นาที) จำนวน {started} กล้อง")
+            self.refresh_all_async()
+
+    def open_live(self, idx):
+        save_config(self.cfg)
+        cam = self.cfg["Cameras"][idx]
+        vlc = shutil.which("vlc")
+        if vlc:
+            rtsp = build_rtsp_url(cam)
+            self.log(f"เปิดภาพสดผ่าน VLC: {cam['Name']}")
+            subprocess.Popen([vlc, "--rtsp-tcp", "--network-caching=300", rtsp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        self.log(f"เปิดหน้าต่างภาพสด {cam['Name']} (กด Q เพื่อปิดหน้าต่างภาพ)")
+        subprocess.Popen([PYTHON_BIN, WORKER_PY, "--config", CONFIG_PATH, "--cam", str(idx), "--mode", "live"], cwd=SCRIPT_DIR)
+
+    def toggle_ai(self, idx):
+        cam = self.cfg["Cameras"][idx]
+        running = self._is_running(idx)
+        wmode = self.worker_modes.get(idx, "") if running else ""
+        if running and wmode == "watch":
+            self._stop_worker(idx, wait=False)
+            self.log(f"หยุดตรวจจับคนของ {cam['Name']} แล้ว (กำลังบันทึกไฟล์วิดีโอช่วงสุดท้ายให้สมบูรณ์)")
+            if cam.get("ContinuousRecord") and cam.get("Ip"):
+                self.after(600, lambda i=idx: (not self._is_running(i)) and self._start_worker(i, "record"))
+                self.log(f"{cam['Name']}: คงโหมดบันทึกตลอด 24 ชม. (แบ่งไฟล์ทุก 10 นาที) ทำงานต่อ")
+            self.refresh_all_async()
+            return
+        if running and wmode == "record":
+            self._stop_worker(idx, wait=False)
+        self._start_worker(idx, "watch")
+        if cam.get("ContinuousRecord"):
+            self.log(f"เริ่มตรวจจับคน + บันทึกตลอด 24 ชม. (แบ่งไฟล์ทุก 10 นาที): {cam['Name']}...")
+        else:
+            self.log(f"เริ่มตรวจจับคน + บันทึกวิดีโอ: {cam['Name']}...")
         self.refresh_all_async()
 
     def _poll_logs(self):
@@ -575,7 +700,7 @@ class CctvLinuxApp(tk.Tk):
     def open_rec_dialog(self):
         d = tk.Toplevel(self)
         d.title("ไฟล์ที่บันทึก และตำแหน่งจัดเก็บ")
-        d.geometry("620x250")
+        d.geometry("620x300")
         d.configure(bg=COL_WHITE)
         d.transient(self)
         d.grab_set()
@@ -585,13 +710,20 @@ class CctvLinuxApp(tk.Tk):
             os.makedirs(p, exist_ok=True)
             subprocess.Popen(["xdg-open", p])
 
-        tk.Button(d, text="เปิดโฟลเดอร์ดูภาพและคลิปที่บันทึกไว้ตอนนี้", command=_open_now, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=14, pady=10).pack(fill="x", padx=20, pady=(18, 14))
-        tk.Label(d, text="ตำแหน่งโฟลเดอร์ที่ใช้เก็บไฟล์บันทึก:", bg=COL_WHITE, fg=COL_TEXT, font=self.f_bold).pack(anchor="w", padx=20)
+        tk.Button(d, text="เปิดโฟลเดอร์ดูภาพและคลิปที่บันทึกไว้ตอนนี้", command=_open_now, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=14, pady=10, cursor="hand2").pack(fill="x", padx=20, pady=(16, 12))
+        tk.Label(d, text="ตำแหน่งโฟลเดอร์ที่ใช้เก็บไฟล์บันทึก (แยกอัตโนมัติ: แจ้งเตือนตรวจพบคน / บันทึกตลอดเวลา):", bg=COL_WHITE, fg=COL_TEXT, font=self.f_bold).pack(anchor="w", padx=20)
         rf = tk.Frame(d, bg=COL_WHITE, padx=20)
         rf.pack(fill="x", pady=8)
         e_rec = tk.Entry(rf, font=self.f_norm)
         e_rec.insert(0, (self.cfg.get("RecordDir") or "").strip() or REC_DIR)
         e_rec.pack(side="left", fill="x", expand=True)
+
+        kf = tk.Frame(d, bg=COL_WHITE, padx=20)
+        kf.pack(fill="x", pady=6)
+        tk.Label(kf, text="ลบไฟล์เก่าอัตโนมัติ (วัน, 0 = เก็บตลอด):", bg=COL_WHITE, fg=COL_TEXT, font=self.f_norm).pack(side="left")
+        e_days = tk.Entry(kf, font=self.f_norm, width=8)
+        e_days.insert(0, str(self.cfg.get("RetentionDays", 0)))
+        e_days.pack(side="left", padx=8)
 
         def _pick():
             chosen = filedialog.askdirectory(initialdir=e_rec.get().strip() or REC_DIR, title="เลือกโฟลเดอร์เก็บไฟล์กล้อง")
@@ -604,11 +736,15 @@ class CctvLinuxApp(tk.Tk):
             if p:
                 os.makedirs(p, exist_ok=True)
                 self.cfg["RecordDir"] = p
-                save_config(self.cfg)
-                self.log(f"เปลี่ยนโฟลเดอร์เก็บไฟล์เป็น: {p}")
+            try:
+                self.cfg["RetentionDays"] = max(0, int(e_days.get().strip() or "0"))
+            except Exception:
+                self.cfg["RetentionDays"] = 0
+            save_config(self.cfg)
+            self.log(f"บันทึกตำแหน่งเก็บไฟล์: {self.cfg.get('RecordDir') or REC_DIR} (ลบอัตโนมัติ: {self.cfg['RetentionDays']} วัน)")
             d.destroy()
 
-        tk.Button(rf, text="เปลี่ยนโฟลเดอร์...", command=_pick, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=10, pady=4).pack(side="left", padx=6)
+        tk.Button(rf, text="เปลี่ยนโฟลเดอร์...", command=_pick, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=10, pady=4, cursor="hand2").pack(side="left", padx=6)
         bf = tk.Frame(d, bg=COL_WHITE, padx=20)
         bf.pack(fill="x", side="bottom", pady=14)
         tk.Button(bf, text="ปิด", command=d.destroy, bg=COL_GRAY_BG, relief="flat", padx=16, pady=6).pack(side="right", padx=4)
@@ -659,22 +795,18 @@ class CctvLinuxApp(tk.Tk):
             save_config(self.cfg)
             self.log(f"บันทึกการตั้งค่า {cam['Name']} แล้ว")
             if prev_cont != cam["ContinuousRecord"]:
-                if self._is_running(idx):
-                    try:
-                        self.workers[idx].terminate()
-                    except Exception:
-                        pass
-                    self.workers[idx] = None
-                    self.toggle_ai(idx)
-                elif cam["ContinuousRecord"] and cam.get("Ip"):
-                    log_file = os.path.join(LOG_DIR, f"cam{idx + 1}.log")
-                    open(log_file, "w", encoding="utf-8").close()
-                    self.log_pos[idx] = 0
-                    self.workers[idx] = subprocess.Popen(
-                        [PYTHON_BIN, WORKER_PY, "--config", CONFIG_PATH, "--cam", str(idx), "--mode", "record", "--continuous", "--log", log_file],
-                        cwd=SCRIPT_DIR,
-                    )
-                    self.log(f"เริ่มบันทึกตลอดเวลา (แยกโฟลเดอร์ บันทึกตลอดเวลา ระบุช่วงเวลาทุก 10 นาที): {cam['Name']}")
+                running = self._is_running(idx)
+                wmode = self.worker_modes.get(idx, "") if running else ""
+                if running and wmode == "watch":
+                    self._stop_worker(idx, wait=False)
+                    self.after(500, lambda i=idx: self._start_worker(i, "watch"))
+                    self.log(f"รีสตาร์ตโหมดตรวจจับคนของ {cam['Name']} เพื่อปรับโหมดบันทึกตลอดเวลาทุก 10 นาที")
+                elif running and wmode == "record" and not cam["ContinuousRecord"]:
+                    self._stop_worker(idx, wait=False)
+                    self.log(f"หยุดบันทึกตลอด 24 ชม. ของ {cam['Name']} แล้ว (กำลังปิดไฟล์ช่วงสุดท้ายให้สมบูรณ์)")
+                elif not running and cam["ContinuousRecord"] and cam.get("Ip"):
+                    self._start_worker(idx, "record")
+                    self.log(f"เริ่มบันทึกตลอด 24 ชม. (แยกโฟลเดอร์ บันทึกตลอดเวลา แบ่งไฟล์ทุก 10 นาที): {cam['Name']}")
             d.destroy()
             self.refresh_all_async()
 
@@ -821,8 +953,8 @@ class CctvLinuxApp(tk.Tk):
                 "systemctl status cctv-monitor",
             ),
             (
-                "4. อัปเดตโปรแกรม Linux เป็นเวอร์ชันล่าสุด (v1.1.0 • เก็บค่าตั้งค่าเดิมไว้ครบ):",
-                "wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.1.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run",
+                "4. อัปเดตโปรแกรม Linux เป็นเวอร์ชันล่าสุด (v1.2.0 • เก็บค่าตั้งค่าเดิมไว้ครบ):",
+                "wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.2.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run",
             ),
         ]
 
@@ -867,11 +999,195 @@ class CctvLinuxApp(tk.Tk):
         bf.pack(fill="x", side="bottom", pady=(10, 0))
         tk.Button(bf, text="ปิด", command=d.destroy, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_bold, relief="flat", padx=20, pady=7, cursor="hand2").pack(side="right")
 
+    def open_mobile_dialog(self):
+        self.start_mobile_server()
+        _, lan = detect_router_and_local_ip()
+        lan = lan or "127.0.0.1"
+        ts_ip = get_tailscale_ip()
+
+        lan_url = f"http://{lan}:8088/"
+        apk_url = f"http://{lan}:8088/download/apk"
+        vpn_url = f"http://{ts_ip}:8088/" if ts_ip else "(ยังไม่ได้เปิด Tailscale — กดปุ่ม VPN / 24 ชม. เพื่อติดตั้ง)"
+        qr_payload = f"http://{lan}:8088/?lan={lan}&vpn={ts_ip}&port=8088"
+
+        sw = self.winfo_screenwidth()
+        sh = self.winfo_screenheight()
+        compact_dlg = sh <= 820
+        qr_px = 180 if compact_dlg else 210
+        dw = min(780, max(660, sw - 40))
+        dh = min(580 if not compact_dlg else 545, max(490, sh - 60))
+
+        qr_apk_png = os.path.join(SCRIPT_DIR, "qr_apk.png")
+        qr_conn_png = os.path.join(SCRIPT_DIR, "qr_mobile.png")
+        qr_err = ""
+        try:
+            import qrcode
+            from PIL import Image
+            resample = getattr(getattr(Image, "Resampling", Image), "NEAREST")
+            for data_str, out_p in ((apk_url, qr_apk_png), (qr_payload, qr_conn_png)):
+                img = qrcode.make(data_str, box_size=8, border=2).convert("RGB")
+                img = img.resize((qr_px, qr_px), resample)
+                img.save(out_p, format="PNG")
+        except Exception as ex:
+            qr_err = str(ex)
+
+        d = tk.Toplevel(self)
+        d.title("เปิดดูกล้องบนมือถือ — สแกน QR โหลดแอป + สแกนเชื่อมต่อ")
+        px = max(0, (sw - dw) // 2)
+        py = max(0, (sh - dh - 40) // 2)
+        d.geometry(f"{dw}x{dh}+{px}+{py}")
+        d.minsize(640, 480)
+        d.configure(bg=COL_WHITE)
+        d.transient(self)
+        d.grab_set()
+        d._qr_imgs = []
+
+        wrap = tk.Frame(d, bg=COL_WHITE, padx=16, pady=12)
+        wrap.pack(fill="both", expand=True)
+
+        tk.Label(
+            wrap,
+            text="เชื่อมต่อมือถือใน 2 ขั้นตอน (ต่อ Wi-Fi บ้านเดียวกัน + เปิดพอร์ต Firewall 8088 ด้านล่าง)",
+            bg=COL_WHITE,
+            fg=COL_BLUE,
+            font=self.f_card,
+            anchor="w",
+        ).pack(fill="x", pady=(0, 8))
+
+        # Side-by-side Dual QR Code Cards (matching Windows exactly)
+        qr_row = tk.Frame(wrap, bg=COL_WHITE)
+        qr_row.pack(fill="x", pady=(0, 10))
+        qr_row.columnconfigure(0, weight=1)
+        qr_row.columnconfigure(1, weight=1)
+
+        def _make_qr_panel(col_idx, title_txt, title_fg, png_path, sub_txt, sub_fg):
+            pnl = tk.Frame(qr_row, bg=COL_GRAY_BG, highlightthickness=1, highlightbackground="#CBD5E1", padx=10, pady=8)
+            pnl.grid(row=0, column=col_idx, sticky="nsew", padx=(0 if col_idx == 0 else 7, 7 if col_idx == 0 else 0))
+            tk.Label(pnl, text=title_txt, bg=COL_GRAY_BG, fg=title_fg, font=self.f_bold).pack(pady=(0, 6))
+            pic_box = tk.Frame(pnl, bg=COL_WHITE, width=qr_px + 8, height=qr_px + 8, padx=4, pady=4)
+            pic_box.pack()
+            pic_box.pack_propagate(False)
+            if not qr_err and os.path.exists(png_path):
+                try:
+                    photo = tk.PhotoImage(file=png_path)
+                    d._qr_imgs.append(photo)
+                    tk.Label(pic_box, image=photo, bg=COL_WHITE).pack(expand=True)
+                except Exception as ex2:
+                    tk.Label(pic_box, text=f"แสดง QR ไม่ได้:\n{ex2}", bg=COL_WHITE, fg=COL_RED, font=self.f_norm, wraplength=qr_px).pack(expand=True)
+            else:
+                tk.Label(pic_box, text=f"ยังไม่ได้ติดตั้ง qrcode/Pillow\n{qr_err}", bg=COL_WHITE, fg=COL_RED, font=self.f_norm, wraplength=qr_px).pack(expand=True)
+            tk.Label(pnl, text=sub_txt, bg=COL_GRAY_BG, fg=sub_fg, font=self.f_norm).pack(pady=(6, 0))
+
+        _make_qr_panel(
+            0,
+            "ขั้นที่ 1: โหลดแอปมือถือ (APK)",
+            COL_BLUE,
+            qr_apk_png,
+            "สแกนด้วยกล้องมือถือทั่วไป เพื่อโหลดติดตั้งแอป",
+            COL_SUB,
+        )
+        _make_qr_panel(
+            1,
+            "ขั้นที่ 2: สแกนเชื่อมต่อและซิงก์กล้อง",
+            COL_GREEN,
+            qr_conn_png,
+            'เปิดแอป "CCTV บ้าน" -> กด "สแกน QR" ส่องอันนี้',
+            COL_GREEN,
+        )
+
+        # Bottom URL rows (selectable & copyable)
+        r1 = tk.Frame(wrap, bg=COL_WHITE)
+        r1.pack(fill="x", pady=4)
+        tk.Label(r1, text="ในบ้าน (Wi-Fi):", bg=COL_WHITE, fg=COL_TEXT, font=self.f_bold, width=14, anchor="w").pack(side="left")
+        v_lan = tk.StringVar(value=lan_url)
+        e_lan = tk.Entry(r1, textvariable=v_lan, font=self.f_norm, state="readonly", readonlybackground="#F8FAFC", relief="solid", bd=1)
+        e_lan.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self._bind_copy_menu(e_lan, get_all_fn=v_lan.get)
+
+        def _cp_lan():
+            self._copy_to_clipboard(lan_url)
+            self.log(f"คัดลอกลิงก์มือถือแล้ว: {lan_url}")
+            lbl_fw_msg.configure(text=f"คัดลอกลิงก์ Wi-Fi แล้ว: {lan_url}", fg=COL_GREEN)
+
+        tk.Button(r1, text="คัดลอก", command=_cp_lan, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=5, cursor="hand2").pack(side="left", padx=(0, 4))
+        tk.Button(r1, text="เปิดดู", command=lambda: subprocess.Popen(["xdg-open", lan_url]), bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=5, cursor="hand2").pack(side="left")
+
+        r2 = tk.Frame(wrap, bg=COL_WHITE)
+        r2.pack(fill="x", pady=4)
+        tk.Label(r2, text="นอกบ้าน (VPN):", bg=COL_WHITE, fg=COL_TEXT, font=self.f_bold, width=14, anchor="w").pack(side="left")
+        v_vpn = tk.StringVar(value=vpn_url)
+        e_vpn = tk.Entry(r2, textvariable=v_vpn, font=self.f_norm, state="readonly", readonlybackground="#F8FAFC", relief="solid", bd=1)
+        e_vpn.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self._bind_copy_menu(e_vpn, get_all_fn=v_vpn.get)
+
+        def _cp_vpn():
+            if ts_ip:
+                self._copy_to_clipboard(vpn_url)
+                self.log(f"คัดลอกลิงก์ VPN แล้ว: {vpn_url}")
+                lbl_fw_msg.configure(text=f"คัดลอกลิงก์ VPN แล้ว: {vpn_url}", fg=COL_GREEN)
+
+        b_cp_vpn = tk.Button(r2, text="คัดลอก", command=_cp_vpn, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=5, cursor="hand2", state=("normal" if ts_ip else "disabled"))
+        b_cp_vpn.pack(side="left")
+
+        lbl_fw_msg = tk.Label(wrap, text="หากมือถือสแกนไม่เข้า ให้กดปุ่มเปิดพอร์ต Firewall 8088 ด้านล่าง (ทำครั้งเดียว)", bg=COL_WHITE, fg=COL_SUB, font=self.f_norm, anchor="w")
+        lbl_fw_msg.pack(fill="x", pady=(4, 6))
+
+        def _open_fw_8088():
+            if shutil.which("ufw"):
+                if shutil.which("pkexec"):
+                    r = subprocess.run(["pkexec", "ufw", "allow", "8088/tcp"], capture_output=True, text=True)
+                    if r.returncode == 0:
+                        self.log("เปิดพอร์ต Firewall 8088 (ufw) เรียบร้อยแล้ว — มือถือสแกน QR โหลดและเชื่อมต่อได้เลย")
+                        lbl_fw_msg.configure(text="เปิดพอร์ต 8088 สำเร็จ! ตอนนี้สแกน QR ด้านซ้ายโหลดแอป และด้านขวาเชื่อมต่อได้เลย", fg=COL_GREEN)
+                        messagebox.showinfo("สำเร็จ", "เปิดพอร์ต 8088 (ufw) เรียบร้อยแล้ว! สแกน QR จากมือถือได้เลยครับ", parent=d)
+                        return
+                cmd_fw = "sudo ufw allow 8088/tcp"
+                self._copy_to_clipboard(cmd_fw)
+                lbl_fw_msg.configure(text=f"คัดลอกคำสั่งเปิดพอร์ตแล้ว ({cmd_fw}) — วางใน Terminal ได้เลย", fg=COL_BLUE)
+                messagebox.showinfo("เปิดพอร์ต 8088", f"คัดลอกคำสั่งไว้ให้แล้ว:\n{cmd_fw}\n\nนำไปวางใน Terminal แล้วกด Enter ได้เลยครับ", parent=d)
+            elif shutil.which("firewall-cmd"):
+                cmd_fw = "sudo firewall-cmd --permanent --add-port=8088/tcp && sudo firewall-cmd --reload"
+                if shutil.which("pkexec"):
+                    r = subprocess.run(["pkexec", "bash", "-c", "firewall-cmd --permanent --add-port=8088/tcp && firewall-cmd --reload"], capture_output=True, text=True)
+                    if r.returncode == 0:
+                        self.log("เปิดพอร์ต Firewall 8088 (firewalld) เรียบร้อยแล้ว")
+                        lbl_fw_msg.configure(text="เปิดพอร์ต 8088 สำเร็จ! สแกน QR จากมือถือได้เลย", fg=COL_GREEN)
+                        return
+                self._copy_to_clipboard(cmd_fw)
+                lbl_fw_msg.configure(text=f"คัดลอกคำสั่งเปิดพอร์ตแล้ว — วางใน Terminal ได้เลย", fg=COL_BLUE)
+            else:
+                lbl_fw_msg.configure(text="เครื่องนี้ไม่ได้เปิด Firewall บล็อกพอร์ต 8088 — มือถือสแกน QR เชื่อมต่อได้เลย!", fg=COL_GREEN)
+                messagebox.showinfo("พร้อมใช้งานแล้ว", "ไม่พบ Firewall บล็อกพอร์ต 8088 บนเครื่องนี้ มือถือสามารถสแกน QR โหลดแอปและเชื่อมต่อได้เลยครับ", parent=d)
+
+        bf = tk.Frame(wrap, bg=COL_WHITE)
+        bf.pack(fill="x", side="bottom", pady=(4, 0))
+        tk.Button(bf, text="เปิดพอร์ต Firewall (8088) ให้มือถือสแกนโหลดและเชื่อมต่อได้", command=_open_fw_8088, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=14, pady=8, cursor="hand2").pack(side="left")
+        tk.Button(bf, text="ปิดหน้าต่าง", command=d.destroy, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_bold, relief="flat", padx=18, pady=8, cursor="hand2").pack(side="right")
+
     def _on_close(self):
-        for p in self.workers.values():
+        procs = []
+        for idx in list(self.workers.keys()):
+            p = self.workers.get(idx)
             if p is not None and p.poll() is None:
                 try:
                     p.terminate()
+                    procs.append(p)
+                except Exception:
+                    pass
+        if self.mobile_proc is not None and self.mobile_proc.poll() is None:
+            try:
+                self.mobile_proc.terminate()
+                procs.append(self.mobile_proc)
+            except Exception:
+                pass
+        deadline = time.time() + 3.0
+        for p in procs:
+            rem = max(0.05, deadline - time.time())
+            try:
+                p.wait(timeout=rem)
+            except Exception:
+                try:
+                    p.kill()
                 except Exception:
                     pass
         save_config(self.cfg)

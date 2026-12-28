@@ -33,6 +33,15 @@ def handle_sig(signum, frame):
             p.terminate()
     if mobile_proc and mobile_proc.poll() is None:
         mobile_proc.terminate()
+    # Wait briefly so FFmpeg finishes writing MP4 moov atoms cleanly on SIGTERM
+    deadline = time.time() + 5.0
+    for p in list(procs.values()) + ([mobile_proc] if mobile_proc else []):
+        if p and p.poll() is None:
+            rem = max(0.1, deadline - time.time())
+            try:
+                p.wait(timeout=rem)
+            except Exception:
+                pass
 
 
 signal.signal(signal.SIGTERM, handle_sig)

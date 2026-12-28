@@ -12,6 +12,8 @@ import io
 import json
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -57,6 +59,19 @@ COMMON_RTSP_PATHS = [
 
 
 LOG_FILE_PATH = ""
+STOP_REQUESTED = False
+
+
+def _handle_stop_signal(signum, frame):
+    global STOP_REQUESTED
+    STOP_REQUESTED = True
+
+
+try:
+    signal.signal(signal.SIGTERM, _handle_stop_signal)
+    signal.signal(signal.SIGINT, _handle_stop_signal)
+except Exception:
+    pass
 
 
 def log(msg: str) -> None:
@@ -250,20 +265,24 @@ def save_jpeg_unicode(out_path: str, img, quality: int = 90) -> bool:
 def get_ffmpeg_exe() -> str:
     try:
         import imageio_ffmpeg
-        return imageio_ffmpeg.get_ffmpeg_exe()
+        p = imageio_ffmpeg.get_ffmpeg_exe()
+        if p and os.path.exists(p):
+            return p
     except Exception:
-        return ""
+        pass
+    return shutil.which("ffmpeg") or ""
 
 
 class ContinuousH264Writer:
-    """Writes continuous H.264 MP4 segments via bundled FFmpeg (plays in mobile/web/VLC), with mp4v fallback."""
+    """Writes continuous H.264 MP4 segments via bundled/system FFmpeg (plays in mobile/web/VLC), with mp4v fallback."""
 
     def __init__(self, out_path: str, fps: float, width: int, height: int):
         self.out_path = out_path
-        self.ew = (width // 2) * 2
-        self.eh = (height // 2) * 2
+        self.ew = max(2, (width // 2) * 2)
+        self.eh = max(2, (height // 2) * 2)
         self.proc = None
         self.cv_writer = None
+        self.frame_count = 0
         ffmpeg = get_ffmpeg_exe()
         if ffmpeg and os.path.exists(ffmpeg):
             try:
@@ -287,19 +306,29 @@ class ContinuousH264Writer:
                 self.proc = None
         self.cv_writer = cv2.VideoWriter(out_path, cv2.VideoWriter_fourcc(*"mp4v"), max(fps, 5.0), (self.ew, self.eh))
 
-    def write(self, frame):
+    def is_alive(self) -> bool:
+        if self.proc is not None:
+            return self.proc.poll() is None and self.proc.stdin is not None
+        return self.cv_writer is not None
+
+    def write(self, frame) -> bool:
         if frame.shape[1] != self.ew or frame.shape[0] != self.eh:
             frame = cv2.resize(frame, (self.ew, self.eh))
         if self.proc is not None:
             try:
                 if self.proc.poll() is None and self.proc.stdin is not None:
                     self.proc.stdin.write(frame.tobytes())
-                    return
-            except Exception:
+                    self.frame_count += 1
+                    return True
+            except Exception as ex:
+                log(f"ตัวบันทึก H.264 หยุดกลางคัน จะเริ่มไฟล์ช่วงใหม่ให้อัตโนมัติ: {ex}")
                 self.close()
-                return
+                return False
         if self.cv_writer is not None:
             self.cv_writer.write(frame)
+            self.frame_count += 1
+            return True
+        return False
 
     def close(self, final_path: str = ""):
         if self.proc is not None:
@@ -307,23 +336,28 @@ class ContinuousH264Writer:
             self.proc = None
             try:
                 if p.stdin:
+                    p.stdin.flush()
                     p.stdin.close()
             except Exception:
                 pass
             try:
-                p.wait(timeout=10)
+                p.wait(timeout=15)
             except Exception:
                 try:
                     p.terminate()
+                    p.wait(timeout=3)
                 except Exception:
-                    pass
+                    try:
+                        p.kill()
+                    except Exception:
+                        pass
         if self.cv_writer is not None:
             try:
                 self.cv_writer.release()
             except Exception:
                 pass
             self.cv_writer = None
-        if final_path and final_path != self.out_path and os.path.exists(self.out_path):
+        if final_path and final_path != self.out_path and os.path.exists(self.out_path) and os.path.getsize(self.out_path) > 0:
             try:
                 os.replace(self.out_path, final_path)
                 self.out_path = final_path
@@ -503,7 +537,7 @@ def cleanup_old_recordings(rec_root: str, keep_days: int) -> None:
         pass
 
 
-def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, detect_enabled: bool, continuous_rec: bool):
+def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, detect_enabled: bool, continuous_rec: bool, seg_sec: int = 600):
     script_dir = os.path.dirname(os.path.abspath(config_path))
     cam = cfg["Cameras"][cam_idx]
     cam_name = cam.get("Name") or f"กล้อง {cam_idx + 1}"
@@ -513,6 +547,8 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
     tg_token = (tg.get("BotToken") or "").strip()
     tg_chat = str(tg.get("ChatId") or "").strip()
     cooldown_sec = max(10, int(tg.get("CooldownSec") or 30))
+    seg_sec = max(5, int(seg_sec or 600))
+    seg_min_lbl = f"{seg_sec // 60} นาที" if seg_sec >= 60 else f"{seg_sec} วินาที"
     clip_post_sec = 7.0
     pre_buf_sec = 3.0
 
@@ -525,11 +561,18 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
     if detect_enabled and not (tg_token and tg_chat):
         log("หมายเหตุ: ยังไม่ได้ตั้งค่า Telegram (ระบบจะตรวจจับคนและบันทึกภาพ+คลิปลงเครื่องให้ก่อน)")
 
-    while True:
+    while not STOP_REQUESTED:
         cap, first_frame, stream_url, _ = resolve_camera_stream(cam, config_path, cam_idx)
+        if STOP_REQUESTED:
+            if cap is not None:
+                cap.release()
+            break
         if cap is None:
             log(f"{cam_name}: เชื่อมต่อภาพไม่ได้ จะลองใหม่อีกครั้งใน 8 วินาที (เช็กรหัสผ่านกล้องหรือสาย LAN)")
-            time.sleep(8)
+            for _ in range(16):
+                if STOP_REQUESTED:
+                    break
+                time.sleep(0.5)
             continue
 
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -561,13 +604,13 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
 
         # Continuous recording state
         cont_writer = None
-        cont_seg_start = 0.0
+        cont_seg_mono = 0.0
         cont_seg_start_dt = None
         cont_seg_dir = ""
-        last_cleanup_time = time.time()
+        last_cleanup_time = time.monotonic()
         if continuous_rec:
             mode_lbl = "AI + บันทึกตลอดเวลา" if detect_enabled else "บันทึกตลอดเวลา (ประหยัด CPU)"
-            log(f"{cam_name}: เริ่มทำงานโหมด {mode_lbl} (เก็บแยกในโฟลเดอร์ บันทึกตลอดเวลา แบ่งทุก 10 นาที)")
+            log(f"{cam_name}: เริ่มทำงานโหมด {mode_lbl} (เก็บแยกในโฟลเดอร์ บันทึกตลอดเวลา แบ่งทุก {seg_min_lbl})")
 
         def finish_cont_segment(end_dt):
             nonlocal cont_writer, cont_seg_start_dt, cont_seg_dir
@@ -624,10 +667,10 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                                 elif text.startswith("/snap") or text.startswith("/photo"):
                                     fr = shared_state.get("frame")
                                     if fr is not None:
-                                        ddir = os.path.join(rec_root, now_c.strftime("%Y-%m-%d"))
+                                        ddir = os.path.join(rec_root, now_c.strftime("%Y-%m-%d"), "แจ้งเตือนตรวจพบคน")
                                         os.makedirs(ddir, exist_ok=True)
                                         sp = os.path.join(ddir, f"snap_cam{cam_idx + 1}_{now_c.strftime('%H%M%S')}.jpg")
-                                        cv2.imwrite(sp, draw_overlay(fr, [], cam_ascii, is_recording=False), [cv2.IMWRITE_JPEG_QUALITY, 90])
+                                        save_jpeg_unicode(sp, draw_overlay(fr, [], cam_ascii, is_recording=False), 90)
                                         send_telegram_photo(tg_token, tg_chat, sp, f"📸 ภาพสดตามคำสั่ง — {cam_name}\n📅 {thai_date(now_c)} เวลา {now_c.strftime('%H:%M:%S')} น.")
                                 elif text.startswith("/clip"):
                                     shared_state["want_clip"] = True
@@ -641,11 +684,20 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
 
             threading.Thread(target=tg_command_loop, daemon=True).start()
 
-        log(f"{cam_name}: เริ่มทำงานแล้ว ({'ตรวจจับคน + บันทึกคลิป + Telegram' if detect_enabled else 'ดูภาพสด'})")
+        if detect_enabled and continuous_rec:
+            run_mode_txt = f"ตรวจจับคน + บันทึกตลอดเวลา (แบ่งไฟล์ทุก {seg_min_lbl}) + Telegram"
+        elif detect_enabled:
+            run_mode_txt = "ตรวจจับคน + บันทึกคลิป + Telegram"
+        elif continuous_rec:
+            run_mode_txt = f"บันทึกวิดีโอต่อเนื่องตลอดเวลา (แบ่งไฟล์ทุก {seg_min_lbl})"
+        else:
+            run_mode_txt = "ดูภาพสด"
+        log(f"{cam_name}: เริ่มทำงานแล้ว ({run_mode_txt})")
 
         try:
-            while True:
+            while not STOP_REQUESTED:
                 now_t = time.time()
+                now_mono = time.monotonic()
                 now_dt = datetime.datetime.now()
                 fh, fw = frame.shape[:2]
                 work_scale = min(640.0 / max(fw, 1), 640.0 / max(fh, 1), 1.0)
@@ -655,7 +707,7 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                     last_snap_save_time = now_t
                     try:
                         tmp_p = snap_preview_path + ".tmp.jpg"
-                        if cv2.imwrite(tmp_p, work_frame, [cv2.IMWRITE_JPEG_QUALITY, 68]):
+                        if save_jpeg_unicode(tmp_p, work_frame, 68):
                             os.replace(tmp_p, snap_preview_path)
                     except Exception:
                         pass
@@ -764,11 +816,17 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                     if event_active:
                         event_frames.append(rec_fr)
                     if continuous_rec:
-                        if (now_t - last_cleanup_time) >= 3600:
-                            last_cleanup_time = now_t
+                        if (now_mono - last_cleanup_time) >= 3600:
+                            last_cleanup_time = now_mono
                             cleanup_old_recordings(rec_root, keep_days)
                         day_changed = (cont_seg_start_dt is not None and cont_seg_start_dt.strftime("%Y-%m-%d") != now_dt.strftime("%Y-%m-%d"))
-                        if cont_writer is None or (now_t - cont_seg_start) >= 600 or day_changed:
+                        need_new_seg = (
+                            cont_writer is None
+                            or not cont_writer.is_alive()
+                            or (now_mono - cont_seg_mono) >= seg_sec
+                            or day_changed
+                        )
+                        if need_new_seg:
                             if cont_writer is not None:
                                 finish_cont_segment(now_dt)
                             day_str = now_dt.strftime("%Y-%m-%d")
@@ -776,12 +834,12 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                             os.makedirs(cont_seg_dir, exist_ok=True)
                             cont_seg_start_dt = now_dt
                             s_time = now_dt.strftime("%H-%M-%S")
-                            est_end = (now_dt + datetime.timedelta(minutes=10)).strftime("%H-%M-%S")
+                            est_end = (now_dt + datetime.timedelta(seconds=seg_sec)).strftime("%H-%M-%S")
                             cname = f"cam{cam_idx + 1}_บันทึกตลอดเวลา_วันที่_{day_str}_เวลา_{s_time}_ถึง_{est_end}.mp4"
                             cpath = os.path.join(cont_seg_dir, cname)
                             ch, cw = rec_fr.shape[:2]
                             cont_writer = ContinuousH264Writer(cpath, target_fps, cw, ch)
-                            cont_seg_start = now_t
+                            cont_seg_mono = now_mono
                             log(f"{cam_name}: เริ่มบันทึกตลอดเวลา -> {day_str}/บันทึกตลอดเวลา/{cname}")
                         cont_writer.write(rec_fr)
 
@@ -855,10 +913,12 @@ def run_watch(cfg: dict, cam_idx: int, config_path: str, show_window: bool, dete
                 # Pace frame reads to ~8 FPS via grab() to avoid decoding 25-30 FPS of 4K HEVC unnecessarily
                 if not show_window:
                     next_due = last_buf_time + (1.0 / target_fps)
-                    while time.time() < next_due:
+                    while time.time() < next_due and not STOP_REQUESTED:
                         if not cap.grab():
                             break
                         time.sleep(0.02)
+                    if STOP_REQUESTED:
+                        break
                     ok, next_frame = cap.retrieve()
                 else:
                     ok, next_frame = cap.read()
@@ -981,6 +1041,7 @@ def main():
     ap.add_argument("--mode", choices=["live", "watch", "record", "probe", "test-alert"], default="watch")
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--continuous", action="store_true")
+    ap.add_argument("--seg-sec", type=int, default=600)
     ap.add_argument("--log", default="")
     args = ap.parse_args()
 
@@ -1009,12 +1070,12 @@ def main():
         sys.exit(0 if ok else 3)
 
     if args.mode == "live":
-        run_watch(cfg, args.cam, args.config, show_window=True, detect_enabled=False, continuous_rec=args.continuous)
+        run_watch(cfg, args.cam, args.config, show_window=True, detect_enabled=False, continuous_rec=args.continuous, seg_sec=args.seg_sec)
     elif args.mode == "record":
-        run_watch(cfg, args.cam, args.config, show_window=False, detect_enabled=False, continuous_rec=True)
+        run_watch(cfg, args.cam, args.config, show_window=False, detect_enabled=False, continuous_rec=True, seg_sec=args.seg_sec)
     else:
         cont = args.continuous or bool(cfg["Cameras"][args.cam].get("ContinuousRecord"))
-        run_watch(cfg, args.cam, args.config, show_window=args.show, detect_enabled=True, continuous_rec=cont)
+        run_watch(cfg, args.cam, args.config, show_window=args.show, detect_enabled=True, continuous_rec=cont, seg_sec=args.seg_sec)
 
 
 if __name__ == "__main__":
