@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.IO.Compressi
 [System.Windows.Forms.Application]::EnableVisualStyles()
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$AppVersion   = '1.6.1'
+$AppVersion   = '1.6.2'
 $UpdateApiUrl = 'https://api.github.com/repos/kittithonghuang/cctv-router-monitor/releases/latest'
 $FallbackWinZipUrl = 'https://github.com/kittithonghuang/cctv-router-monitor/releases/latest/download/CCTV-Monitor-Windows.zip'
 
@@ -28,6 +28,7 @@ $script:routerIp      = '192.168.0.1'
 $script:recordDir     = $DefaultRec
 $script:retentionDays = 0
 $script:autoUpdate    = $true
+$script:desktopTheme  = 'light'
 $script:latestRel     = $null
 $script:tgData        = [pscustomobject]@{ BotToken = ''; ChatId = ''; CooldownSec = 30 }
 $script:workers       = @{}
@@ -38,23 +39,122 @@ $script:isExiting     = $false
 $script:trayShown     = $false
 $script:appCtx        = $null
 
-# ---------- Theme Colors ----------
-$ColBg      = [System.Drawing.Color]::FromArgb(244, 246, 250)
-$ColWhite   = [System.Drawing.Color]::White
-$ColText    = [System.Drawing.Color]::FromArgb(20, 29, 43)
-$ColSub     = [System.Drawing.Color]::FromArgb(82, 96, 117)
-$ColBlue    = [System.Drawing.Color]::FromArgb(37, 99, 235)
-$ColGreen   = [System.Drawing.Color]::FromArgb(22, 163, 74)
-$ColGreenBg = [System.Drawing.Color]::FromArgb(220, 252, 231)
-$ColRed     = [System.Drawing.Color]::FromArgb(220, 38, 38)
-$ColRedBg   = [System.Drawing.Color]::FromArgb(254, 226, 226)
-$ColGray    = [System.Drawing.Color]::FromArgb(148, 163, 184)
-$ColGrayBg  = [System.Drawing.Color]::FromArgb(238, 242, 246)
-$ColBtnBg   = [System.Drawing.Color]::FromArgb(248, 250, 252)
-$ColBorder  = [System.Drawing.Color]::FromArgb(215, 222, 232)
-$ColLogBg   = [System.Drawing.Color]::FromArgb(22, 30, 44)
-$ColLogFg   = [System.Drawing.Color]::FromArgb(210, 255, 220)
-$ColTeal    = [System.Drawing.Color]::FromArgb(13, 148, 136)
+# ---------- Win32 DWM Dark Title Bar Helper (Windows 10/11 Native Look) ----------
+try {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinDwmTheme {
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+    public static void SetDarkTitleBar(IntPtr hwnd, bool dark) {
+        if (hwnd == IntPtr.Zero) return;
+        int val = dark ? 1 : 0;
+        try { DwmSetWindowAttribute(hwnd, 20, ref val, 4); } catch {}
+        try { DwmSetWindowAttribute(hwnd, 19, ref val, 4); } catch {}
+    }
+}
+"@ -ErrorAction SilentlyContinue
+} catch {}
+
+# ---------- UX/UI Pro Max Semantic Theme Tokens (Security Sky Blue Light / Midnight Slate Pro Max Dark) ----------
+$script:ColWhite     = [System.Drawing.Color]::White
+$script:ColPureWhite = [System.Drawing.Color]::White
+
+function Set-ThemeTokens([string]$mode) {
+    $dark = ($mode -eq 'dark')
+    $script:desktopTheme = if ($dark) { 'dark' } else { 'light' }
+    if ($dark) {
+        $script:ColBg        = [System.Drawing.Color]::FromArgb(11, 17, 32)    # #0B1120 Midnight Slate
+        $script:ColHead      = [System.Drawing.Color]::FromArgb(17, 24, 39)    # #111827 Charcoal Header
+        $script:ColHeadInk   = [System.Drawing.Color]::FromArgb(248, 250, 252) # #F8FAFC
+        $script:ColHeadSub   = [System.Drawing.Color]::FromArgb(148, 163, 184) # #94A3B8
+        $script:ColHeadBtnBg = [System.Drawing.Color]::FromArgb(30, 41, 59)    # #1E293B
+        $script:ColHeadBtnFg = [System.Drawing.Color]::FromArgb(226, 232, 240) # #E2E8F0
+        $script:ColHeadPriBg = [System.Drawing.Color]::FromArgb(14, 165, 233)  # #0EA5E9 Crisp Sky
+        $script:ColHeadPriFg = [System.Drawing.Color]::FromArgb(8, 47, 73)     # #082F49
+        $script:ColCard      = [System.Drawing.Color]::FromArgb(22, 32, 50)    # #162032 Elevated Slate Card
+        $script:ColText      = [System.Drawing.Color]::FromArgb(248, 250, 252) # #F8FAFC
+        $script:ColSub       = [System.Drawing.Color]::FromArgb(148, 163, 184) # #94A3B8
+        $script:ColBlue      = [System.Drawing.Color]::FromArgb(14, 165, 233)  # #0EA5E9 Sky Live
+        $script:ColBlueInk   = [System.Drawing.Color]::FromArgb(8, 47, 73)     # #082F49
+        $script:ColGreen     = [System.Drawing.Color]::FromArgb(34, 197, 94)   # #22C55E Emerald AI
+        $script:ColGreenInk  = [System.Drawing.Color]::FromArgb(5, 46, 22)     # #052E16
+        $script:ColGreenBg   = [System.Drawing.Color]::FromArgb(14, 47, 36)    # #0E2F24
+        $script:ColGreenTxt  = [System.Drawing.Color]::FromArgb(74, 222, 128)  # #4ADE80
+        $script:ColAmber     = [System.Drawing.Color]::FromArgb(245, 158, 11)  # #F59E0B Amber
+        $script:ColAmberInk  = [System.Drawing.Color]::FromArgb(28, 25, 23)    # #1C1917
+        $script:ColRed       = [System.Drawing.Color]::FromArgb(220, 38, 38)   # #DC2626
+        $script:ColRedBg     = [System.Drawing.Color]::FromArgb(51, 20, 27)    # #33141B
+        $script:ColRedTxt    = [System.Drawing.Color]::FromArgb(248, 113, 113) # #F87171
+        $script:ColGray      = [System.Drawing.Color]::FromArgb(71, 85, 105)   # #475569
+        $script:ColGrayBg    = [System.Drawing.Color]::FromArgb(30, 41, 59)    # #1E293B
+        $script:ColBtnBg     = [System.Drawing.Color]::FromArgb(30, 41, 59)    # #1E293B
+        $script:ColBtnFg     = [System.Drawing.Color]::FromArgb(226, 232, 240) # #E2E8F0
+        $script:ColBorder    = [System.Drawing.Color]::FromArgb(51, 65, 85)    # #334155 Crisp Slate Border
+        $script:ColLogBg     = [System.Drawing.Color]::FromArgb(7, 13, 25)     # #070D19 Deep Console
+        $script:ColLogFg     = [System.Drawing.Color]::FromArgb(134, 239, 172) # #86EFAC
+        $script:ColTeal      = [System.Drawing.Color]::FromArgb(20, 184, 166)  # #14B8A6
+        $script:ColTealInk   = [System.Drawing.Color]::FromArgb(4, 47, 46)
+    } else {
+        $script:ColBg        = [System.Drawing.Color]::FromArgb(240, 249, 255) # #F0F9FF Ice Blue
+        $script:ColHead      = [System.Drawing.Color]::FromArgb(3, 105, 161)   # #0369A1 Security Sky Blue
+        $script:ColHeadInk   = [System.Drawing.Color]::White
+        $script:ColHeadSub   = [System.Drawing.Color]::FromArgb(224, 242, 254) # #E0F2FE
+        $script:ColHeadBtnBg = [System.Drawing.Color]::FromArgb(7, 89, 133)    # #075985
+        $script:ColHeadBtnFg = [System.Drawing.Color]::White
+        $script:ColHeadPriBg = [System.Drawing.Color]::White
+        $script:ColHeadPriFg = [System.Drawing.Color]::FromArgb(3, 105, 161)
+        $script:ColCard      = [System.Drawing.Color]::White
+        $script:ColText      = [System.Drawing.Color]::FromArgb(12, 74, 110)   # #0C4A6E
+        $script:ColSub       = [System.Drawing.Color]::FromArgb(71, 85, 105)   # #475569
+        $script:ColBlue      = [System.Drawing.Color]::FromArgb(2, 117, 184)   # #0275B8
+        $script:ColBlueInk   = [System.Drawing.Color]::White
+        $script:ColGreen     = [System.Drawing.Color]::FromArgb(22, 163, 74)   # #16A34A
+        $script:ColGreenInk  = [System.Drawing.Color]::White
+        $script:ColGreenBg   = [System.Drawing.Color]::FromArgb(220, 252, 231)
+        $script:ColGreenTxt  = [System.Drawing.Color]::FromArgb(21, 128, 61)
+        $script:ColAmber     = [System.Drawing.Color]::FromArgb(245, 158, 11)
+        $script:ColAmberInk  = [System.Drawing.Color]::FromArgb(28, 25, 23)
+        $script:ColRed       = [System.Drawing.Color]::FromArgb(220, 38, 38)
+        $script:ColRedBg     = [System.Drawing.Color]::FromArgb(254, 226, 226)
+        $script:ColRedTxt    = [System.Drawing.Color]::FromArgb(185, 28, 28)
+        $script:ColGray      = [System.Drawing.Color]::FromArgb(148, 163, 184)
+        $script:ColGrayBg    = [System.Drawing.Color]::FromArgb(224, 242, 254)
+        $script:ColBtnBg     = [System.Drawing.Color]::FromArgb(224, 242, 254)
+        $script:ColBtnFg     = [System.Drawing.Color]::FromArgb(3, 105, 161)
+        $script:ColBorder    = [System.Drawing.Color]::FromArgb(186, 230, 253)
+        $script:ColLogBg     = [System.Drawing.Color]::FromArgb(15, 23, 42)
+        $script:ColLogFg     = [System.Drawing.Color]::FromArgb(134, 239, 172)
+        $script:ColTeal      = [System.Drawing.Color]::FromArgb(15, 118, 110)
+        $script:ColTealInk   = [System.Drawing.Color]::White
+    }
+}
+
+function Style-FlatBtn($btn, $bg, $fg, $border = $null, [int]$bSize = 0) {
+    if ($null -eq $btn) { return }
+    $btn.FlatStyle = 'Flat'
+    $btn.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $btn.BackColor = $bg
+    $btn.ForeColor = $fg
+    $btn.FlatAppearance.BorderSize = $bSize
+    if ($null -ne $border) { $btn.FlatAppearance.BorderColor = $border }
+    $rH = [math]::Min(255, [math]::Max(0, $bg.R + $(if ($bg.GetBrightness() -gt 0.5) { -14 } else { 18 })))
+    $gH = [math]::Min(255, [math]::Max(0, $bg.G + $(if ($bg.GetBrightness() -gt 0.5) { -14 } else { 18 })))
+    $bH = [math]::Min(255, [math]::Max(0, $bg.B + $(if ($bg.GetBrightness() -gt 0.5) { -14 } else { 18 })))
+    $btn.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb($rH, $gH, $bH)
+}
+
+function Enable-CardBorder($pnl) {
+    $pnl.Add_Paint({
+        param($s, $e)
+        $pen = New-Object System.Drawing.Pen($script:ColBorder, 1)
+        $e.Graphics.DrawRectangle($pen, 0, 0, $s.Width - 1, $s.Height - 1)
+        $pen.Dispose()
+    })
+}
+
+Set-ThemeTokens 'light'
 
 $Dot = [char]0x25CF
 
@@ -73,6 +173,7 @@ function Load-Config {
         RouterIp      = '192.168.0.1'
         AutoCheck     = $true
         AutoUpdate    = $true
+        DesktopTheme  = 'light'
         SoundAlert    = $true
         RecordDir     = $DefaultRec
         RetentionDays = 0
@@ -101,6 +202,9 @@ function Load-Config {
                 if ($null -eq $cfg.PSObject.Properties['AutoUpdate']) {
                     $cfg | Add-Member -NotePropertyName AutoUpdate -NotePropertyValue $true -Force
                 }
+                if ($null -eq $cfg.PSObject.Properties['DesktopTheme'] -or -not $cfg.DesktopTheme) {
+                    $cfg | Add-Member -NotePropertyName DesktopTheme -NotePropertyValue 'light' -Force
+                }
                 return $cfg
             }
         } catch {}
@@ -119,6 +223,7 @@ function Save-Config {
         RouterIp      = $script:routerIp
         AutoCheck     = $true
         AutoUpdate    = [bool]$script:autoUpdate
+        DesktopTheme  = $script:desktopTheme
         SoundAlert    = $chkSound.Checked
         RecordDir     = $script:recordDir
         RetentionDays = $script:retentionDays
@@ -262,12 +367,14 @@ function Update-WorkerButton([int]$idx) {
     $ui = $script:cards[$idx]
     if (Is-WorkerRunning $idx) {
         $ui.BtnAi.Text = 'หยุดตรวจจับ'
-        $ui.BtnAi.BackColor = $ColRed
-        $ui.BtnAi.ForeColor = $ColWhite
+        Style-FlatBtn $ui.BtnAi $script:ColRed $script:ColPureWhite $null 0
     } else {
         $ui.BtnAi.Text = 'ตรวจจับคน'
-        $ui.BtnAi.BackColor = if ($script:camData[$idx].Ip) { $ColGreen } else { $ColGrayBg }
-        $ui.BtnAi.ForeColor = if ($script:camData[$idx].Ip) { $ColWhite } else { $ColSub }
+        if ($script:camData[$idx].Ip) {
+            Style-FlatBtn $ui.BtnAi $script:ColGreen $script:ColGreenInk $null 0
+        } else {
+            Style-FlatBtn $ui.BtnAi $script:ColGrayBg $script:ColSub $script:ColBorder 1
+        }
     }
 }
 
@@ -277,7 +384,7 @@ function Build-CameraCards {
     $pnlCams.Controls.Clear()
     $script:cards = @()
 
-    $cw = 492; $ch = 174; $gx = 16; $gy = 14
+    $cw = 492; $ch = 176; $gx = 16; $gy = 14
     for ($i = 0; $i -lt $script:camData.Count; $i++) {
         $col = $i % 2
         $row = [math]::Floor($i / 2)
@@ -285,36 +392,37 @@ function Build-CameraCards {
         $y = $row * ($ch + $gy)
 
         $card = New-Object System.Windows.Forms.Panel
-        $card.Location = "$x,$y"; $card.Size = "$cw,$ch"; $card.BackColor = $ColWhite
+        $card.Location = "$x,$y"; $card.Size = "$cw,$ch"; $card.BackColor = $script:ColCard
+        Enable-CardBorder $card
         $pnlCams.Controls.Add($card)
 
         $strip = New-Object System.Windows.Forms.Panel
-        $strip.Location = '0,0'; $strip.Size = "$cw,6"; $strip.BackColor = $ColGray
+        $strip.Location = '1,1'; $strip.Size = "$($cw - 2),5"; $strip.BackColor = $script:ColGray
 
         $lblName = New-Object System.Windows.Forms.Label
-        $lblName.Text = $script:camData[$i].Name; $lblName.Location = '18,15'; $lblName.Size = '315,30'; $lblName.Font = $cardTitle
+        $lblName.Text = $script:camData[$i].Name; $lblName.Location = '18,16'; $lblName.Size = '315,30'; $lblName.Font = $cardTitle; $lblName.ForeColor = $script:ColText
 
         $pill = New-Object System.Windows.Forms.Label
-        $pill.Text = "$Dot รอเช็ก"; $pill.Location = '348,15'; $pill.Size = '126,30'
-        $pill.TextAlign = 'MiddleCenter'; $pill.Font = $boldFont; $pill.BackColor = $ColGrayBg; $pill.ForeColor = $ColSub
+        $pill.Text = "$Dot รอเช็ก"; $pill.Location = '346,16'; $pill.Size = '128,30'
+        $pill.TextAlign = 'MiddleCenter'; $pill.Font = $boldFont; $pill.BackColor = $script:ColGrayBg; $pill.ForeColor = $script:ColSub
 
         $lblInfo = New-Object System.Windows.Forms.Label
-        $lblInfo.Text = 'กำลังตรวจสอบ...'; $lblInfo.Location = '18,52'; $lblInfo.Size = '456,28'; $lblInfo.Font = $font; $lblInfo.ForeColor = $ColText
+        $lblInfo.Text = 'กำลังตรวจสอบ...'; $lblInfo.Location = '18,54'; $lblInfo.Size = '456,28'; $lblInfo.Font = $font; $lblInfo.ForeColor = $script:ColText
 
         $lblHint = New-Object System.Windows.Forms.Label
-        $lblHint.Text = ''; $lblHint.Location = '18,84'; $lblHint.Size = '456,26'; $lblHint.Font = $subFont; $lblHint.ForeColor = $ColSub
+        $lblHint.Text = ''; $lblHint.Location = '18,86'; $lblHint.Size = '456,26'; $lblHint.Font = $subFont; $lblHint.ForeColor = $script:ColSub
 
         $btnLive = New-Object System.Windows.Forms.Button
-        $btnLive.Text = 'ดูภาพสด'; $btnLive.Location = '18,118'; $btnLive.Size = '150,40'; $btnLive.Tag = $i
-        $btnLive.BackColor = $ColBlue; $btnLive.ForeColor = $ColWhite; $btnLive.FlatStyle = 'Flat'; $btnLive.FlatAppearance.BorderSize = 0; $btnLive.Font = $boldFont
+        $btnLive.Text = 'ดูภาพสด'; $btnLive.Location = '18,120'; $btnLive.Size = '150,40'; $btnLive.Tag = $i; $btnLive.Font = $boldFont
+        Style-FlatBtn $btnLive $script:ColBlue $script:ColBlueInk $null 0
 
         $btnAi = New-Object System.Windows.Forms.Button
-        $btnAi.Text = 'ตรวจจับคน'; $btnAi.Location = '178,118'; $btnAi.Size = '182,40'; $btnAi.Tag = $i
-        $btnAi.BackColor = $ColGreen; $btnAi.ForeColor = $ColWhite; $btnAi.FlatStyle = 'Flat'; $btnAi.FlatAppearance.BorderSize = 0; $btnAi.Font = $boldFont
+        $btnAi.Text = 'ตรวจจับคน'; $btnAi.Location = '178,120'; $btnAi.Size = '182,40'; $btnAi.Tag = $i; $btnAi.Font = $boldFont
+        Style-FlatBtn $btnAi $script:ColGreen $script:ColGreenInk $null 0
 
         $btnEdit = New-Object System.Windows.Forms.Button
-        $btnEdit.Text = 'ตั้งค่า'; $btnEdit.Location = '370,118'; $btnEdit.Size = '104,40'; $btnEdit.Tag = $i
-        $btnEdit.BackColor = $ColBtnBg; $btnEdit.ForeColor = $ColText; $btnEdit.FlatStyle = 'Flat'; $btnEdit.FlatAppearance.BorderColor = $ColBorder; $btnEdit.Font = $font
+        $btnEdit.Text = 'ตั้งค่า'; $btnEdit.Location = '370,120'; $btnEdit.Size = '104,40'; $btnEdit.Tag = $i; $btnEdit.Font = $font
+        Style-FlatBtn $btnEdit $script:ColBtnBg $script:ColBtnFg $script:ColBorder 1
 
         $btnLive.Add_Click({ param($s, $e) Open-CameraLive ([int]$s.Tag) })
         $btnAi.Add_Click({ param($s, $e) Toggle-AiWorker ([int]$s.Tag) })
@@ -322,7 +430,7 @@ function Build-CameraCards {
 
         $card.Controls.AddRange(@($strip, $lblName, $pill, $lblInfo, $lblHint, $btnLive, $btnAi, $btnEdit))
         $script:cards += [pscustomobject]@{
-            Strip = $strip; LblName = $lblName; Pill = $pill; LblInfo = $lblInfo; LblHint = $lblHint; BtnLive = $btnLive; BtnAi = $btnAi
+            Card = $card; Strip = $strip; LblName = $lblName; Pill = $pill; LblInfo = $lblInfo; LblHint = $lblHint; BtnLive = $btnLive; BtnAi = $btnAi; BtnEdit = $btnEdit
         }
     }
     $pnlCams.ResumeLayout()
@@ -353,18 +461,18 @@ function Update-RouterUI($res) {
     } else { 'ไม่ได้เชื่อมต่อเครือข่าย' }
 
     if ($res -and $res.Online) {
-        $pnlRouterStrip.BackColor = $ColGreen
+        $pnlRouterStrip.BackColor = $script:ColGreen
         $lblRouterPill.Text = "$Dot ออนไลน์"
-        $lblRouterPill.BackColor = $ColGreenBg; $lblRouterPill.ForeColor = $ColGreen
+        $lblRouterPill.BackColor = $script:ColGreenBg; $lblRouterPill.ForeColor = $script:ColGreenTxt
         $lblRouterSub.Text = "IP $($script:routerIp)  •  $(Get-SignalText $res.Ms)  •  คอม: $connTxt"
-        $lblRouterSub.ForeColor = $ColSub
+        $lblRouterSub.ForeColor = $script:ColSub
         Handle-Alert 'router' 'เราเตอร์หลัก' $true
     } else {
-        $pnlRouterStrip.BackColor = $ColRed
+        $pnlRouterStrip.BackColor = $script:ColRed
         $lblRouterPill.Text = "$Dot ออฟไลน์"
-        $lblRouterPill.BackColor = $ColRedBg; $lblRouterPill.ForeColor = $ColRed
+        $lblRouterPill.BackColor = $script:ColRedBg; $lblRouterPill.ForeColor = $script:ColRedTxt
         $lblRouterSub.Text = "ติดต่อเราเตอร์ $($script:routerIp) ไม่ได้ — เช็กสาย LAN หรือ Wi-Fi"
-        $lblRouterSub.ForeColor = $ColRed
+        $lblRouterSub.ForeColor = $script:ColRedTxt
         Handle-Alert 'router' 'เราเตอร์หลัก' $false
     }
 }
@@ -376,14 +484,14 @@ function Update-CamUI([int]$idx, $res) {
     $ui.LblName.Text = if ($cam.Name) { $cam.Name } else { "กล้อง $($idx + 1)" }
 
     if ($cam.Ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') {
-        $ui.Strip.BackColor = $ColGray
+        $ui.Strip.BackColor = $script:ColGray
         $ui.Pill.Text = "$Dot รอเชื่อมต่อ"
-        $ui.Pill.BackColor = $ColGrayBg; $ui.Pill.ForeColor = $ColSub
+        $ui.Pill.BackColor = $script:ColGrayBg; $ui.Pill.ForeColor = $script:ColSub
         $ui.LblInfo.Text = 'ยังไม่ได้เชื่อมกล้องในช่องนี้'
-        $ui.LblInfo.ForeColor = $ColSub
+        $ui.LblInfo.ForeColor = $script:ColSub
         $ui.LblHint.Text = 'เสียบปลั๊กและต่อสาย LAN เข้าเราเตอร์ ระบบจะเจอให้อัตโนมัติ'
-        $ui.LblHint.ForeColor = $ColSub
-        $ui.BtnLive.Enabled = $false; $ui.BtnLive.BackColor = $ColGrayBg; $ui.BtnLive.ForeColor = $ColSub
+        $ui.LblHint.ForeColor = $script:ColSub
+        $ui.BtnLive.Enabled = $false; Style-FlatBtn $ui.BtnLive $script:ColGrayBg $script:ColSub $script:ColBorder 1
         $ui.BtnAi.Enabled = $false
         Update-WorkerButton $idx
         return
@@ -392,25 +500,25 @@ function Update-CamUI([int]$idx, $res) {
     $ui.BtnLive.Enabled = $true
     $ui.BtnAi.Enabled = $true
     if ($res -and $res.Online) {
-        $ui.Strip.BackColor = $ColGreen
+        $ui.Strip.BackColor = $script:ColGreen
         $ui.Pill.Text = "$Dot ออนไลน์"
-        $ui.Pill.BackColor = $ColGreenBg; $ui.Pill.ForeColor = $ColGreen
+        $ui.Pill.BackColor = $script:ColGreenBg; $ui.Pill.ForeColor = $script:ColGreenTxt
         $ui.LblInfo.Text = "IP: $($cam.Ip)  •  $(Get-SignalText $res.Ms)"
-        $ui.LblInfo.ForeColor = $ColText
+        $ui.LblInfo.ForeColor = $script:ColText
         $aiNote = if (Is-WorkerRunning $idx) { 'กำลังตรวจจับคน + บันทึกอัตโนมัติ (ทำงานอยู่)' } elseif ($res.OpenPorts -contains 554) { 'พร้อมดูภาพสด และเปิดตรวจจับคน AI' } else { 'เชื่อมต่อเครือข่ายปกติ' }
         $ui.LblHint.Text = $aiNote
-        $ui.LblHint.ForeColor = if (Is-WorkerRunning $idx) { $ColBlue } else { $ColGreen }
-        $ui.BtnLive.BackColor = $ColBlue; $ui.BtnLive.ForeColor = $ColWhite
+        $ui.LblHint.ForeColor = if (Is-WorkerRunning $idx) { $script:ColAmber } else { $script:ColGreenTxt }
+        Style-FlatBtn $ui.BtnLive $script:ColBlue $script:ColBlueInk $null 0
         Handle-Alert "cam$idx" $ui.LblName.Text $true
     } else {
-        $ui.Strip.BackColor = $ColRed
+        $ui.Strip.BackColor = $script:ColRed
         $ui.Pill.Text = "$Dot ออฟไลน์"
-        $ui.Pill.BackColor = $ColRedBg; $ui.Pill.ForeColor = $ColRed
+        $ui.Pill.BackColor = $script:ColRedBg; $ui.Pill.ForeColor = $script:ColRedTxt
         $ui.LblInfo.Text = "IP: $($cam.Ip)  •  ไม่พบสัญญาณ"
-        $ui.LblInfo.ForeColor = $ColRed
+        $ui.LblInfo.ForeColor = $script:ColRedTxt
         $ui.LblHint.Text = 'เช็กปลั๊กไฟกล้อง หรือเสียบสาย LAN ให้แน่น'
-        $ui.LblHint.ForeColor = $ColSub
-        $ui.BtnLive.BackColor = $ColBtnBg; $ui.BtnLive.ForeColor = $ColSub
+        $ui.LblHint.ForeColor = $script:ColSub
+        Style-FlatBtn $ui.BtnLive $script:ColBtnBg $script:ColSub $script:ColBorder 1
         Handle-Alert "cam$idx" $ui.LblName.Text $false
     }
     Update-WorkerButton $idx
@@ -1686,21 +1794,23 @@ function Exit-Application([bool]$fromClosing = $false) {
     try { [System.Windows.Forms.Application]::Exit() } catch {}
 }
 
-# ---------- Build Clean, Large-Text UI ----------
+# ---------- Build Clean, UX/UI Pro Max Desktop UI ----------
 $cfg = Load-Config
 $script:routerIp      = [string]$cfg.RouterIp
 $script:recordDir     = [string]$cfg.RecordDir
 $script:retentionDays = [int]$cfg.RetentionDays
 $script:autoUpdate    = [bool]$cfg.AutoUpdate
+$script:desktopTheme  = if ($cfg.DesktopTheme -eq 'dark') { 'dark' } else { 'light' }
+Set-ThemeTokens $script:desktopTheme
 $script:tgData        = $cfg.Telegram
 foreach ($c in @($cfg.Cameras)) { [void]$script:camData.Add($c) }
 
-$font       = New-Object System.Drawing.Font('Segoe UI', 11)
-$boldFont   = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
+$font       = New-Object System.Drawing.Font('Segoe UI', 10.5)
+$boldFont   = New-Object System.Drawing.Font('Segoe UI', 10.5, [System.Drawing.FontStyle]::Bold)
 $titleFont  = New-Object System.Drawing.Font('Segoe UI', 14.5, [System.Drawing.FontStyle]::Bold)
-$cardTitle  = New-Object System.Drawing.Font('Segoe UI', 12.5, [System.Drawing.FontStyle]::Bold)
-$subFont    = New-Object System.Drawing.Font('Segoe UI', 10.5)
-$statusFont = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
+$cardTitle  = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
+$subFont    = New-Object System.Drawing.Font('Segoe UI', 10)
+$statusFont = New-Object System.Drawing.Font('Consolas', 11, [System.Drawing.FontStyle]::Bold)
 
 $appIcon = $null
 $icoPath = Join-Path $ScriptDir 'app.ico'
@@ -1709,12 +1819,13 @@ if (Test-Path $icoPath) { try { $appIcon = New-Object System.Drawing.Icon($icoPa
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "CCTV & Router Monitor v$AppVersion — ระบบดูและตรวจจับคนอัตโนมัติ (เพิ่มกล้องได้ไม่จำกัด)"
 if ($appIcon) { $form.Icon = $appIcon }
-$form.Size = New-Object System.Drawing.Size(1080, 780)
-$form.MinimumSize = New-Object System.Drawing.Size(1040, 740)
+$form.Size = New-Object System.Drawing.Size(1100, 790)
+$form.MinimumSize = New-Object System.Drawing.Size(1060, 740)
 $form.StartPosition = 'CenterScreen'
-$form.BackColor = $ColBg
+$form.BackColor = $script:ColBg
 $form.Font = $font
-$form.ForeColor = $ColText
+$form.ForeColor = $script:ColText
+$form.GetType().GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic').SetValue($form, $true, $null)
 
 # System Tray Icon & Context Menu
 $tray = New-Object System.Windows.Forms.NotifyIcon
@@ -1810,70 +1921,80 @@ $tray.ContextMenuStrip = $trayMenu
 $miniForm.ContextMenuStrip = $trayMenu
 $tray.Add_DoubleClick({ Restore-FromTray })
 
-# Header
+# Header (UX/UI Pro Max Branded Security Bar: Forest Emerald Dark / Sky Blue Light)
 $pnlHead = New-Object System.Windows.Forms.Panel
-$pnlHead.Dock = 'Top'; $pnlHead.Height = 84; $pnlHead.BackColor = $ColWhite
+$pnlHead.Dock = 'Top'; $pnlHead.Height = 84; $pnlHead.BackColor = $script:ColHead
 $form.Controls.Add($pnlHead)
 
+$pnlHeadDiv = New-Object System.Windows.Forms.Panel
+$pnlHeadDiv.Dock = 'Bottom'; $pnlHeadDiv.Height = 2; $pnlHeadDiv.BackColor = $script:ColBorder
+$pnlHead.Controls.Add($pnlHeadDiv)
+
 $lblHeaderTitle = New-Object System.Windows.Forms.Label
-$lblHeaderTitle.Text = 'ระบบกล้องวงจรปิดและเราเตอร์'; $lblHeaderTitle.Location = '20,10'; $lblHeaderTitle.Size = '375,34'; $lblHeaderTitle.Font = $titleFont
+$lblHeaderTitle.Text = "ระบบกล้องวงจรปิดและเราเตอร์  v$AppVersion"; $lblHeaderTitle.Location = '20,12'; $lblHeaderTitle.Size = '415,32'; $lblHeaderTitle.Font = $titleFont; $lblHeaderTitle.ForeColor = $script:ColHeadInk
 
 $lblHeaderSub = New-Object System.Windows.Forms.Label
-$lblHeaderSub.Text = 'กำลังตรวจสอบเราเตอร์และค้นหากล้องให้อัตโนมัติ...'; $lblHeaderSub.Location = '20,46'; $lblHeaderSub.Size = '430,26'; $lblHeaderSub.Font = $subFont; $lblHeaderSub.ForeColor = $ColSub
+$lblHeaderSub.Text = 'กำลังตรวจสอบเราเตอร์และค้นหากล้องให้อัตโนมัติ...'; $lblHeaderSub.Location = '20,47'; $lblHeaderSub.Size = '430,24'; $lblHeaderSub.Font = $subFont; $lblHeaderSub.ForeColor = $script:ColHeadSub
 
 $btnAutoScan = New-Object System.Windows.Forms.Button
-$btnAutoScan.Text = 'ค้นหากล้องอัตโนมัติ'; $btnAutoScan.Location = '462,20'; $btnAutoScan.Size = '168,42'; $btnAutoScan.Anchor = 'Top,Right'
-$btnAutoScan.BackColor = $ColBlue; $btnAutoScan.ForeColor = $ColWhite; $btnAutoScan.FlatStyle = 'Flat'; $btnAutoScan.FlatAppearance.BorderSize = 0; $btnAutoScan.Font = $boldFont
+$btnAutoScan.Text = 'ค้นหากล้อง'; $btnAutoScan.Location = '468,20'; $btnAutoScan.Size = '118,42'; $btnAutoScan.Anchor = 'Top,Right'; $btnAutoScan.Font = $boldFont
+Style-FlatBtn $btnAutoScan $script:ColHeadPriBg $script:ColHeadPriFg $null 0
 
 $btnTelegram = New-Object System.Windows.Forms.Button
-$btnTelegram.Text = 'แจ้งเตือน Telegram'; $btnTelegram.Location = '638,20'; $btnTelegram.Size = '162,42'; $btnTelegram.Anchor = 'Top,Right'
-$btnTelegram.BackColor = $ColTeal; $btnTelegram.ForeColor = $ColWhite; $btnTelegram.FlatStyle = 'Flat'; $btnTelegram.FlatAppearance.BorderSize = 0; $btnTelegram.Font = $boldFont
+$btnTelegram.Text = 'Telegram'; $btnTelegram.Location = '594,20'; $btnTelegram.Size = '106,42'; $btnTelegram.Anchor = 'Top,Right'; $btnTelegram.Font = $boldFont
+Style-FlatBtn $btnTelegram $script:ColHeadBtnBg $script:ColHeadBtnFg $script:ColBorder 1
 
 $btnRecs = New-Object System.Windows.Forms.Button
-$btnRecs.Text = 'ไฟล์ที่บันทึก'; $btnRecs.Location = '808,20'; $btnRecs.Size = '115,42'; $btnRecs.Anchor = 'Top,Right'
-$btnRecs.BackColor = $ColBtnBg; $btnRecs.ForeColor = $ColText; $btnRecs.FlatStyle = 'Flat'; $btnRecs.FlatAppearance.BorderColor = $ColBorder; $btnRecs.Font = $font
+$btnRecs.Text = 'ไฟล์ที่บันทึก'; $btnRecs.Location = '708,20'; $btnRecs.Size = '112,42'; $btnRecs.Anchor = 'Top,Right'; $btnRecs.Font = $boldFont
+Style-FlatBtn $btnRecs $script:ColHeadBtnBg $script:ColHeadBtnFg $script:ColBorder 1
+
+$btnTheme = New-Object System.Windows.Forms.Button
+$btnTheme.Text = if ($script:desktopTheme -eq 'dark') { 'โหมดสว่าง' } else { 'โหมดมืด' }
+$btnTheme.Location = '828,20'; $btnTheme.Size = '108,42'; $btnTheme.Anchor = 'Top,Right'; $btnTheme.Font = $boldFont
+Style-FlatBtn $btnTheme $script:ColAmber $script:ColAmberInk $null 0
 
 $btnTray = New-Object System.Windows.Forms.Button
-$btnTray.Text = 'พับเก็บมุมจอ'; $btnTray.Location = '931,20'; $btnTray.Size = '118,42'; $btnTray.Anchor = 'Top,Right'
-$btnTray.BackColor = $ColBtnBg; $btnTray.ForeColor = $ColText; $btnTray.FlatStyle = 'Flat'; $btnTray.FlatAppearance.BorderColor = $ColBorder; $btnTray.Font = $font
+$btnTray.Text = 'พับเก็บมุมจอ'; $btnTray.Location = '944,20'; $btnTray.Size = '120,42'; $btnTray.Anchor = 'Top,Right'; $btnTray.Font = $boldFont
+Style-FlatBtn $btnTray $script:ColHeadBtnBg $script:ColHeadBtnFg $script:ColBorder 1
 
-$pnlHead.Controls.AddRange(@($lblHeaderTitle, $lblHeaderSub, $btnAutoScan, $btnTelegram, $btnRecs, $btnTray))
+$pnlHead.Controls.AddRange(@($lblHeaderTitle, $lblHeaderSub, $btnAutoScan, $btnTelegram, $btnRecs, $btnTheme, $btnTray))
 
 # Router Card + Add Camera & Save Folder / VPN Buttons
 $pnlRouter = New-Object System.Windows.Forms.Panel
-$pnlRouter.Location = '20,96'; $pnlRouter.Size = '1024,78'; $pnlRouter.BackColor = $ColWhite; $pnlRouter.Anchor = 'Top,Left,Right'
+$pnlRouter.Location = '20,98'; $pnlRouter.Size = '1044,78'; $pnlRouter.BackColor = $script:ColCard; $pnlRouter.Anchor = 'Top,Left,Right'
+Enable-CardBorder $pnlRouter
 $form.Controls.Add($pnlRouter)
 
 $pnlRouterStrip = New-Object System.Windows.Forms.Panel
-$pnlRouterStrip.Location = '0,0'; $pnlRouterStrip.Size = '8,78'; $pnlRouterStrip.BackColor = $ColGray
+$pnlRouterStrip.Location = '1,1'; $pnlRouterStrip.Size = '6,76'; $pnlRouterStrip.BackColor = $script:ColGray
 
 $lblRouterName = New-Object System.Windows.Forms.Label
-$lblRouterName.Text = 'เราเตอร์หลัก (Router)'; $lblRouterName.Location = '20,10'; $lblRouterName.Size = '210,30'; $lblRouterName.Font = $cardTitle
+$lblRouterName.Text = 'เราเตอร์หลัก (Router)'; $lblRouterName.Location = '20,12'; $lblRouterName.Size = '210,28'; $lblRouterName.Font = $cardTitle; $lblRouterName.ForeColor = $script:ColText
 
 $lblRouterPill = New-Object System.Windows.Forms.Label
-$lblRouterPill.Text = "$Dot กำลังเช็ก"; $lblRouterPill.Location = '235,10'; $lblRouterPill.Size = '116,28'
-$lblRouterPill.TextAlign = 'MiddleCenter'; $lblRouterPill.Font = $boldFont; $lblRouterPill.BackColor = $ColGrayBg; $lblRouterPill.ForeColor = $ColSub
+$lblRouterPill.Text = "$Dot กำลังเช็ก"; $lblRouterPill.Location = '235,11'; $lblRouterPill.Size = '118,28'
+$lblRouterPill.TextAlign = 'MiddleCenter'; $lblRouterPill.Font = $boldFont; $lblRouterPill.BackColor = $script:ColGrayBg; $lblRouterPill.ForeColor = $script:ColSub
 
 $lblRouterSub = New-Object System.Windows.Forms.Label
-$lblRouterSub.Text = 'กำลังตรวจสอบการเชื่อมต่อกับเราเตอร์...'; $lblRouterSub.Location = '20,44'; $lblRouterSub.Size = '565,26'; $lblRouterSub.Font = $subFont; $lblRouterSub.ForeColor = $ColSub
+$lblRouterSub.Text = 'กำลังตรวจสอบการเชื่อมต่อกับเราเตอร์...'; $lblRouterSub.Location = '20,45'; $lblRouterSub.Size = '580,24'; $lblRouterSub.Font = $subFont; $lblRouterSub.ForeColor = $script:ColSub
 
 $btnAddCam = New-Object System.Windows.Forms.Button
-$btnAddCam.Text = '+ เพิ่มกล้อง'; $btnAddCam.Location = '596,19'; $btnAddCam.Size = '116,40'; $btnAddCam.Anchor = 'Top,Right'
-$btnAddCam.BackColor = $ColGreen; $btnAddCam.ForeColor = $ColWhite; $btnAddCam.FlatStyle = 'Flat'; $btnAddCam.FlatAppearance.BorderSize = 0; $btnAddCam.Font = $boldFont
+$btnAddCam.Text = '+ เพิ่มกล้อง'; $btnAddCam.Location = '616,19'; $btnAddCam.Size = '116,40'; $btnAddCam.Anchor = 'Top,Right'; $btnAddCam.Font = $boldFont
+Style-FlatBtn $btnAddCam $script:ColGreen $script:ColGreenInk $null 0
 
 $btnAdv = New-Object System.Windows.Forms.Button
-$btnAdv.Text = 'VPN / สาย LAN'; $btnAdv.Location = '732,19'; $btnAdv.Size = '134,40'; $btnAdv.Anchor = 'Top,Right'
-$btnAdv.BackColor = $ColBtnBg; $btnAdv.FlatStyle = 'Flat'; $btnAdv.FlatAppearance.BorderColor = $ColBorder; $btnAdv.Font = $font
+$btnAdv.Text = 'VPN / สาย LAN'; $btnAdv.Location = '740,19'; $btnAdv.Size = '142,40'; $btnAdv.Anchor = 'Top,Right'; $btnAdv.Font = $boldFont
+Style-FlatBtn $btnAdv $script:ColBtnBg $script:ColBtnFg $script:ColBorder 1
 
 $btnRouterWeb = New-Object System.Windows.Forms.Button
-$btnRouterWeb.Text = 'เปิดหน้าเราเตอร์'; $btnRouterWeb.Location = '874,19'; $btnRouterWeb.Size = '136,40'; $btnRouterWeb.Anchor = 'Top,Right'
-$btnRouterWeb.BackColor = $ColBtnBg; $btnRouterWeb.FlatStyle = 'Flat'; $btnRouterWeb.FlatAppearance.BorderColor = $ColBorder; $btnRouterWeb.Font = $font
+$btnRouterWeb.Text = 'เปิดหน้าเราเตอร์'; $btnRouterWeb.Location = '890,19'; $btnRouterWeb.Size = '138,40'; $btnRouterWeb.Anchor = 'Top,Right'; $btnRouterWeb.Font = $boldFont
+Style-FlatBtn $btnRouterWeb $script:ColBtnBg $script:ColBtnFg $script:ColBorder 1
 
 $pnlRouter.Controls.AddRange(@($pnlRouterStrip, $lblRouterName, $lblRouterPill, $lblRouterSub, $btnAddCam, $btnAdv, $btnRouterWeb))
 
 # Scrollable Camera Cards Container (Supports 4, 5, 8, 16+ cameras seamlessly!)
 $pnlCams = New-Object System.Windows.Forms.Panel
-$pnlCams.Location = '20,186'; $pnlCams.Size = '1024,372'; $pnlCams.BackColor = $ColBg
+$pnlCams.Location = '20,188'; $pnlCams.Size = '1044,380'; $pnlCams.BackColor = $script:ColBg
 $pnlCams.AutoScroll = $true
 $pnlCams.Anchor = 'Top,Bottom,Left,Right'
 $form.Controls.Add($pnlCams)
@@ -1883,43 +2004,118 @@ Build-CameraCards
 # Large Readable Bottom Status Section
 $lblStatusHdr = New-Object System.Windows.Forms.Label
 $lblStatusHdr.Text = "สถานะการทำงานล่าสุด (v$AppVersion)"
-$lblStatusHdr.Location = '20,570'; $lblStatusHdr.Size = '335,28'; $lblStatusHdr.Font = $boldFont; $lblStatusHdr.ForeColor = $ColText
+$lblStatusHdr.Location = '20,580'; $lblStatusHdr.Size = '335,28'; $lblStatusHdr.Font = $boldFont; $lblStatusHdr.ForeColor = $script:ColText
 $lblStatusHdr.Anchor = 'Bottom,Left'
 $form.Controls.Add($lblStatusHdr)
 
 $btnUpdate = New-Object System.Windows.Forms.Button
-$btnUpdate.Text = 'อัปเดตอัตโนมัติ'; $btnUpdate.Location = '370,565'; $btnUpdate.Size = '148,32'; $btnUpdate.Anchor = 'Bottom,Right'
-$btnUpdate.BackColor = $ColGreen; $btnUpdate.ForeColor = $ColWhite; $btnUpdate.FlatStyle = 'Flat'; $btnUpdate.FlatAppearance.BorderSize = 0; $btnUpdate.Font = $boldFont
+$btnUpdate.Text = 'อัปเดตอัตโนมัติ'; $btnUpdate.Location = '386,574'; $btnUpdate.Size = '148,34'; $btnUpdate.Anchor = 'Bottom,Right'; $btnUpdate.Font = $boldFont
+Style-FlatBtn $btnUpdate $script:ColGreen $script:ColGreenInk $null 0
 $btnUpdate.Add_Click({ Show-AutoUpdateDialog $false })
 $form.Controls.Add($btnUpdate)
 
 $btnMobile = New-Object System.Windows.Forms.Button
-$btnMobile.Text = 'เปิดดูบนมือถือ'; $btnMobile.Location = '526,565'; $btnMobile.Size = '148,32'; $btnMobile.Anchor = 'Bottom,Right'
-$btnMobile.BackColor = $ColTeal; $btnMobile.ForeColor = $ColWhite; $btnMobile.FlatStyle = 'Flat'; $btnMobile.FlatAppearance.BorderSize = 0; $btnMobile.Font = $boldFont
+$btnMobile.Text = 'เปิดดูบนมือถือ'; $btnMobile.Location = '542,574'; $btnMobile.Size = '148,34'; $btnMobile.Anchor = 'Bottom,Right'; $btnMobile.Font = $boldFont
+Style-FlatBtn $btnMobile $script:ColAmber $script:ColAmberInk $null 0
 $btnMobile.Add_Click({ Show-MobileDialog })
 $form.Controls.Add($btnMobile)
 
 $btnHelp = New-Object System.Windows.Forms.Button
-$btnHelp.Text = 'คู่มือใช้งาน'; $btnHelp.Location = '682,565'; $btnHelp.Size = '128,32'; $btnHelp.Anchor = 'Bottom,Right'
-$btnHelp.BackColor = $ColBlue; $btnHelp.ForeColor = $ColWhite; $btnHelp.FlatStyle = 'Flat'; $btnHelp.FlatAppearance.BorderSize = 0; $btnHelp.Font = $boldFont
+$btnHelp.Text = 'คู่มือใช้งาน'; $btnHelp.Location = '698,574'; $btnHelp.Size = '128,34'; $btnHelp.Anchor = 'Bottom,Right'; $btnHelp.Font = $boldFont
+Style-FlatBtn $btnHelp $script:ColBlue $script:ColBlueInk $null 0
 $btnHelp.Add_Click({ Show-HelpDialog })
 $form.Controls.Add($btnHelp)
 
 $chkSound = New-Object System.Windows.Forms.CheckBox
-$chkSound.Text = 'เตือนเสียงเมื่อกล้องหลุด'; $chkSound.Location = '820,568'; $chkSound.Size = '224,30'; $chkSound.Anchor = 'Bottom,Right'
-$chkSound.Font = $font; $chkSound.Checked = [bool]$cfg.SoundAlert
+$chkSound.Text = 'เตือนเสียงเมื่อกล้องหลุด'; $chkSound.Location = '836,577'; $chkSound.Size = '228,30'; $chkSound.Anchor = 'Bottom,Right'
+$chkSound.Font = $font; $chkSound.ForeColor = $script:ColText; $chkSound.Checked = [bool]$cfg.SoundAlert
 $form.Controls.Add($chkSound)
 
 $txtStatus = New-Object System.Windows.Forms.TextBox
-$txtStatus.Location = '20,602'; $txtStatus.Size = '1024,124'; $txtStatus.Anchor = 'Bottom,Left,Right'
+$txtStatus.Location = '20,614'; $txtStatus.Size = '1044,124'; $txtStatus.Anchor = 'Bottom,Left,Right'
 $txtStatus.Multiline = $true; $txtStatus.ReadOnly = $true; $txtStatus.ScrollBars = 'Vertical'
 $txtStatus.Font = $statusFont
-$txtStatus.BackColor = $ColLogBg
-$txtStatus.ForeColor = $ColLogFg
+$txtStatus.BackColor = $script:ColLogBg
+$txtStatus.ForeColor = $script:ColLogFg
 $txtStatus.BorderStyle = 'FixedSingle'
 $form.Controls.Add($txtStatus)
 
+function Apply-DesktopTheme([string]$mode) {
+    Set-ThemeTokens $mode
+    $form.SuspendLayout()
+    try { [WinDwmTheme]::SetDarkTitleBar($form.Handle, ($script:desktopTheme -eq 'dark')) } catch {}
+    $form.BackColor = $script:ColBg
+    $form.ForeColor = $script:ColText
+    $pnlHead.BackColor = $script:ColHead
+    $pnlHeadDiv.BackColor = $script:ColBorder
+    $lblHeaderTitle.ForeColor = $script:ColHeadInk
+    $lblHeaderSub.ForeColor = $script:ColHeadSub
+    Style-FlatBtn $btnAutoScan $script:ColHeadPriBg $script:ColHeadPriFg $null 0
+    Style-FlatBtn $btnTelegram $script:ColHeadBtnBg $script:ColHeadBtnFg $script:ColBorder 1
+    Style-FlatBtn $btnRecs $script:ColHeadBtnBg $script:ColHeadBtnFg $script:ColBorder 1
+    Style-FlatBtn $btnTheme $script:ColAmber $script:ColAmberInk $null 0
+    $btnTheme.Text = if ($script:desktopTheme -eq 'dark') { 'โหมดสว่าง' } else { 'โหมดมืด' }
+    Style-FlatBtn $btnTray $script:ColHeadBtnBg $script:ColHeadBtnFg $script:ColBorder 1
+
+    $pnlRouter.BackColor = $script:ColCard
+    $lblRouterName.ForeColor = $script:ColText
+    Style-FlatBtn $btnAddCam $script:ColGreen $script:ColGreenInk $null 0
+    Style-FlatBtn $btnAdv $script:ColBtnBg $script:ColBtnFg $script:ColBorder 1
+    Style-FlatBtn $btnRouterWeb $script:ColBtnBg $script:ColBtnFg $script:ColBorder 1
+
+    $pnlCams.BackColor = $script:ColBg
+    foreach ($ui in $script:cards) {
+        if ($ui.Card) { $ui.Card.BackColor = $script:ColCard; $ui.Card.Invalidate() }
+        if ($ui.LblName) { $ui.LblName.ForeColor = $script:ColText }
+        if ($ui.BtnEdit) { Style-FlatBtn $ui.BtnEdit $script:ColBtnBg $script:ColBtnFg $script:ColBorder 1 }
+    }
+    $lblStatusHdr.ForeColor = $script:ColText
+    $chkSound.ForeColor = $script:ColText
+    Style-FlatBtn $btnUpdate $script:ColGreen $script:ColGreenInk $null 0
+    Style-FlatBtn $btnMobile $script:ColAmber $script:ColAmberInk $null 0
+    Style-FlatBtn $btnHelp $script:ColBlue $script:ColBlueInk $null 0
+    $txtStatus.BackColor = $script:ColLogBg
+    $txtStatus.ForeColor = $script:ColLogFg
+    if ($miniForm -and -not $miniForm.IsDisposed) {
+        $miniForm.BackColor = $script:ColHead
+        $lblMiniTxt.ForeColor = $script:ColHeadInk
+        Style-FlatBtn $btnMiniOpen $script:ColHeadPriBg $script:ColHeadPriFg $null 0
+    }
+    $pnlRouter.Invalidate()
+    $form.ResumeLayout($true)
+    Save-Config
+    Invoke-RefreshAll $true
+}
+
+function Start-AutoContinuousWorkers {
+    if (-not ((Test-Path $VenvPython) -and (Test-Path $WorkerPy))) { return }
+    $started = 0
+    for ($i = 0; $i -lt $script:camData.Count; $i++) {
+        $cam = $script:camData[$i]
+        if ([bool]$cam.ContinuousRecord -and $cam.Ip -and -not (Is-WorkerRunning $i)) {
+            $logFile = Join-Path $LogDir "cam$($i + 1).log"
+            [System.IO.File]::WriteAllText($logFile, '', [System.Text.UTF8Encoding]::new($false))
+            $script:logPos[$i] = 0
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $VenvPython
+            $psi.Arguments = "`"$WorkerPy`" --config `"$ConfigPath`" --cam $i --mode record --continuous --seg-sec 600 --log `"$logFile`""
+            $psi.WorkingDirectory = $ScriptDir
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+            $script:workers[$i] = [System.Diagnostics.Process]::Start($psi)
+            $started++
+        }
+    }
+    if ($started -gt 0) {
+        Add-Log "เริ่มบันทึกต่อเนื่องตลอด 24 ชม. อัตโนมัติ (แบ่งไฟล์ทุก 10 นาที) จำนวน $started กล้อง"
+    }
+}
+
 # Wire Events
+$btnTheme.Add_Click({
+    $next = if ($script:desktopTheme -eq 'dark') { 'light' } else { 'dark' }
+    Apply-DesktopTheme $next
+    Add-Log ("เปลี่ยนธีมหน้าจอเป็น: " + $(if ($next -eq 'dark') { 'โหมดกลางคืน (สีเขียวเข้มถนอมสายตา)' } else { 'โหมดสว่าง (สีฟ้าคมชัด)' }))
+})
 $btnAutoScan.Add_Click({ Invoke-AutoDiscover })
 $btnTelegram.Add_Click({ Show-TelegramDialog })
 $btnRecs.Add_Click({ Show-RecordingsDialog })
@@ -1946,10 +2142,12 @@ $tmrBoot = New-Object System.Windows.Forms.Timer; $tmrBoot.Interval = 80
 $tmrBoot.Add_Tick({
     $tmrBoot.Stop()
     $tmrBoot.Dispose()
+    try { [WinDwmTheme]::SetDarkTitleBar($form.Handle, ($script:desktopTheme -eq 'dark')) } catch {}
     $form.TopMost = $true; $form.Activate(); $form.TopMost = $false
     foreach ($a in Get-LocalAdapters) { $script:lastNic[$a.Name] = "$($a.Up)|$($a.IP)" }
     Add-Log "เปิดระบบ CCTV & Router Monitor v$AppVersion แล้ว — ที่เก็บไฟล์: $(Get-ActiveRecordDir)"
     Start-MobileServer
+    Start-AutoContinuousWorkers
     $tmrMonitor.Start()
     $tmrCable.Start()
     $tmrLogs.Start()

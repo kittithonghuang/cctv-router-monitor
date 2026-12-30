@@ -39,6 +39,7 @@ import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
@@ -104,7 +105,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvTestResult;
     private TextView tvServerCount;
     private TextView tvThemeDesc;
-    private MaterialButton btnScanQrTop, btnScanQrBig, btnToggleMode, btnReload;
+    private MaterialButton btnScanQrTop, btnScanQrBig, btnToggleMode, btnThemeTop, btnReload;
     private MaterialButton btnRetryOffline, btnSwitchOffline, btnScanOffline, btnVpnOffline;
     private MaterialButton btnRefreshServers, btnToggleManual, btnTestConnect, btnSaveConnect;
     private MaterialButton btnOpenTailscale, btnOpenTelegram;
@@ -137,6 +138,11 @@ public class MainActivity extends AppCompatActivity {
     private boolean updateDownloading = false;
     private String latestFoundVersion = "";
     private String latestFoundApkUrl = "";
+    private String latestFoundNotes = "";
+    private AlertDialog customUpdateDialog = null;
+    private ProgressBar dlgPbUpdate = null;
+    private TextView dlgTvProgress = null;
+    private MaterialButton dlgBtnNow = null;
     private String cachedTelegramUrl = "";
     private File pendingInstallApk = null;
     private long lastLatencyMs = -1;
@@ -323,6 +329,7 @@ public class MainActivity extends AppCompatActivity {
         btnScanQrTop = findViewById(R.id.btnScanQrTop);
         btnScanQrBig = findViewById(R.id.btnScanQrBig);
         btnToggleMode = findViewById(R.id.btnToggleMode);
+        btnThemeTop = findViewById(R.id.btnThemeTop);
         btnReload = findViewById(R.id.btnReload);
         btnRetryOffline = findViewById(R.id.btnRetryOffline);
         btnSwitchOffline = findViewById(R.id.btnSwitchOffline);
@@ -433,7 +440,7 @@ public class MainActivity extends AppCompatActivity {
         btnCheckUpdate.setOnClickListener(v -> {
             if (updateDownloading) return;
             if (!latestFoundApkUrl.isEmpty() && compareVersions(latestFoundVersion, getInstalledVersionName()) > 0) {
-                startApkDownloadAndInstall(latestFoundApkUrl, latestFoundVersion);
+                showCustomUpdateDialog(latestFoundVersion, latestFoundApkUrl, latestFoundNotes, "GitHub Releases");
             } else {
                 checkForAppUpdate(true);
             }
@@ -443,17 +450,16 @@ public class MainActivity extends AppCompatActivity {
             if (updateDownloading) return;
             String url = latestFoundApkUrl.isEmpty() ? FALLBACK_APK_URL : latestFoundApkUrl;
             String ver = latestFoundVersion.isEmpty() ? getInstalledVersionName() : latestFoundVersion;
-            startApkDownloadAndInstall(url, ver);
+            showCustomUpdateDialog(ver, url, latestFoundNotes, "GitHub Releases");
         });
 
         btnBannerUpdateNow.setOnClickListener(v -> {
             if (updateDownloading) return;
             updateBannerVisible = false;
             bannerUpdate.setVisibility(View.GONE);
-            bottomNav.setSelectedItemId(R.id.nav_settings);
             String url = latestFoundApkUrl.isEmpty() ? FALLBACK_APK_URL : latestFoundApkUrl;
             String ver = latestFoundVersion.isEmpty() ? "ล่าสุด" : latestFoundVersion;
-            startApkDownloadAndInstall(url, ver);
+            showCustomUpdateDialog(ver, url, latestFoundNotes, "GitHub Releases");
         });
 
         btnBannerDismiss.setOnClickListener(v -> {
@@ -472,11 +478,22 @@ public class MainActivity extends AppCompatActivity {
         btnToggleMode.setOnClickListener(toggleModeAction);
         btnSwitchOffline.setOnClickListener(toggleModeAction);
 
+        if (btnThemeTop != null) {
+            btnThemeTop.setOnClickListener(v -> {
+                darkMode = !darkMode;
+                prefs.edit().putBoolean("dark_mode", darkMode).apply();
+                applyNativeTheme(darkMode, true);
+                Toast.makeText(this,
+                        darkMode ? "โหมดกลางคืน (ธีมสีเขียวเข้มถนอมสายตา)" : "โหมดสว่าง (ธีมสีฟ้าคมชัด)",
+                        Toast.LENGTH_SHORT).show();
+            });
+        }
+
         btnRetryOffline.setOnClickListener(v -> connectAndLoad(true));
 
         btnReload.setOnClickListener(v -> {
             if ("manual".equals(currentTab)) {
-                webView.loadUrl("file:///android_asset/manual.html");
+                webView.loadUrl("file:///android_asset/manual.html?theme=" + (darkMode ? "dark" : "light"));
             } else if ("settings".equals(currentTab)) {
                 runConnectionTest();
             } else {
@@ -518,7 +535,7 @@ public class MainActivity extends AppCompatActivity {
                 panelSettings.setVisibility(View.GONE);
                 panelOffline.setVisibility(View.GONE);
                 webView.setVisibility(View.VISIBLE);
-                webView.loadUrl("file:///android_asset/manual.html");
+                webView.loadUrl("file:///android_asset/manual.html?theme=" + (darkMode ? "dark" : "light"));
                 return true;
             } else if (id == R.id.nav_settings) {
                 currentTab = "settings";
@@ -671,6 +688,7 @@ public class MainActivity extends AppCompatActivity {
         // Top Bar Controls (High contrast against Dark Emerald / Light Sky Blue header)
         styleButton(btnScanQrTop, topPriBg, topPriInk, 0, 0);
         styleButton(btnToggleMode, topSecBg, topSecInk, topSecStroke, 1);
+        styleButton(btnThemeTop, topSecBg, topSecInk, topSecStroke, 1);
         styleButton(btnReload, topSecBg, topSecInk, topSecStroke, 1);
 
         // Primary CTA Buttons (Green in Night Mode / Sky Blue in Light Mode)
@@ -724,8 +742,8 @@ public class MainActivity extends AppCompatActivity {
                 c.setStrokeColor(strokeCard);
             }
         }
-        if (boxCurVer != null) boxCurVer.setBackgroundColor(bgInner);
-        if (boxLatestVer != null) boxLatestVer.setBackgroundColor(bgInner);
+        if (boxCurVer != null) setRoundedBg(boxCurVer, bgInner, strokeCard, 12);
+        if (boxLatestVer != null) setRoundedBg(boxLatestVer, bgInner, strokeCard, 12);
         if (tvInstalledVerBox != null) tvInstalledVerBox.setTextColor(inkPrimary);
         if (tvLatestVerBox != null) {
             tvLatestVerBox.setTextColor(Color.parseColor(dark ? "#4ADE80" : "#0275B8"));
@@ -760,21 +778,30 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void setRoundedBg(View v, int fillColor, int strokeColor, int radiusDp) {
+        if (v == null) return;
+        GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(radiusDp));
+        gd.setColor(fillColor);
+        if (strokeColor != 0) gd.setStroke(dp(1), strokeColor);
+        v.setBackground(gd);
+    }
+
     private void rethemeTextTree(View v, boolean dark, int inkPrimary, int inkSub) {
         if (v == null) return;
         if (v instanceof MaterialButton || v instanceof EditText) return;
         if (v == tvServerCount || v == tvAppVersion || v == tvInstalledVerBox || v == tvLatestVerBox
                 || v == tvUpdateStatus || v == tvUpdateProgress || v == tvTestResult || v == tvOfflineUrl) {
             if (v == tvAppVersion || v == tvServerCount) {
-                v.setBackgroundColor(Color.parseColor(dark ? "#0E3B2B" : "#E0F2FE"));
+                setRoundedBg(v, Color.parseColor(dark ? "#0E3B2B" : "#E0F2FE"), Color.parseColor(dark ? "#166534" : "#7DD3FC"), 10);
                 ((TextView) v).setTextColor(Color.parseColor(dark ? "#6EE7B7" : "#0369A1"));
             } else if (v == tvOfflineUrl) {
-                v.setBackgroundColor(Color.parseColor(dark ? "#06120E" : "#E0F2FE"));
+                setRoundedBg(v, Color.parseColor(dark ? "#06120E" : "#E0F2FE"), Color.parseColor(dark ? "#164E38" : "#7DD3FC"), 10);
                 ((TextView) v).setTextColor(Color.parseColor(dark ? "#FCD34D" : "#0369A1"));
             } else if (v == tvUpdateStatus) {
                 ((TextView) v).setTextColor(inkSub);
             } else if (v == tvTestResult) {
-                v.setBackgroundColor(Color.parseColor(dark ? "#06120E" : "#F0F9FF"));
+                setRoundedBg(v, Color.parseColor(dark ? "#06120E" : "#F0F9FF"), Color.parseColor(dark ? "#164E38" : "#BAE6FD"), 10);
                 ((TextView) v).setTextColor(inkSub);
             }
             return;
@@ -799,7 +826,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateQuickServerBarVisibility() {
         if (barQuickServers == null) return;
-        boolean show = !isFullscreen && ("live".equals(currentTab) || "recs".equals(currentTab));
+        List<ServerProfile> list = loadSavedServers();
+        boolean show = !isFullscreen && list.size() > 1 && ("live".equals(currentTab) || "recs".equals(currentTab));
         barQuickServers.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
@@ -944,7 +972,8 @@ public class MainActivity extends AppCompatActivity {
         llSavedServers.removeAllViews();
         if (llQuickServers != null) llQuickServers.removeAllViews();
         List<ServerProfile> list = loadSavedServers();
-        String curLan = prefs.getString("lan_ip", "").trim();
+        updateQuickServerBarVisibility();
+        String curLan = prefs.getString("lan_ip", "192.168.0.8").trim();
         String curPort = prefs.getString("port", "8088").trim();
         if (tvServerCount != null) {
             tvServerCount.setText(list.size() + " เครื่อง");
@@ -1167,7 +1196,7 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView() {
-        webView.setBackgroundColor(Color.parseColor("#0B1120"));
+        webView.setBackgroundColor(Color.parseColor(darkMode ? "#050E0B" : "#F0F9FF"));
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -1655,7 +1684,7 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
-        return "1.6.1";
+        return "1.6.2";
     }
 
     private void openTelegramApp(String botUrl) {
@@ -1722,13 +1751,146 @@ public class MainActivity extends AppCompatActivity {
         final String version;
         final String apkUrl;
         final String sourceLabel;
+        final String notes;
 
-        UpdateInfo(boolean ok, String version, String apkUrl, String sourceLabel) {
+        UpdateInfo(boolean ok, String version, String apkUrl, String sourceLabel, String notes) {
             this.ok = ok;
             this.version = version;
             this.apkUrl = apkUrl;
             this.sourceLabel = sourceLabel;
+            this.notes = notes == null ? "" : notes;
         }
+    }
+
+    private void showCustomUpdateDialog(String targetVer, String apkUrl, String notes, String sourceLabel) {
+        if (isFinishing() || isDestroyed()) return;
+        if (customUpdateDialog != null && customUpdateDialog.isShowing()) {
+            try { customUpdateDialog.dismiss(); } catch (Exception ignored) {}
+        }
+        String installed = getInstalledVersionName();
+        boolean isNewer = compareVersions(targetVer, installed) > 0;
+        int bgCard = Color.parseColor(darkMode ? "#0B1A15" : "#FFFFFF");
+        int bgBox = Color.parseColor(darkMode ? "#06120E" : "#F0F9FF");
+        int strokeCol = Color.parseColor(darkMode ? "#164E38" : "#BAE6FD");
+        int inkPri = Color.parseColor(darkMode ? "#F0FDF4" : "#0C4A6E");
+        int inkSub = Color.parseColor(darkMode ? "#A7C4B5" : "#475569");
+        int priBg = Color.parseColor(darkMode ? "#22C55E" : "#0275B8");
+        int priFg = Color.parseColor(darkMode ? "#052E16" : "#FFFFFF");
+        int secBg = Color.parseColor(darkMode ? "#0E3B2B" : "#E0F2FE");
+        int secFg = Color.parseColor(darkMode ? "#A7F3D0" : "#0369A1");
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(20), dp(20), dp(18));
+        setRoundedBg(root, bgCard, strokeCol, 20);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(isNewer ? "พบเวอร์ชันใหม่พร้อมอัปเดต!" : "อัปเดตแอป CCTV บ้าน");
+        tvTitle.setIncludeFontPadding(true);
+        tvTitle.setTextColor(inkPri);
+        tvTitle.setTextSize(18f);
+        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        root.addView(tvTitle);
+
+        LinearLayout verRow = new LinearLayout(this);
+        verRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams vrlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vrlp.topMargin = dp(12);
+        verRow.setLayoutParams(vrlp);
+        verRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+        setRoundedBg(verRow, bgBox, strokeCol, 12);
+
+        TextView tvVerInfo = new TextView(this);
+        tvVerInfo.setText("ปัจจุบัน: v" + installed + "   →   ล่าสุด: v" + targetVer);
+        tvVerInfo.setIncludeFontPadding(true);
+        tvVerInfo.setTextColor(Color.parseColor(darkMode ? "#4ADE80" : "#0275B8"));
+        tvVerInfo.setTextSize(14.5f);
+        tvVerInfo.setTypeface(null, android.graphics.Typeface.BOLD);
+        verRow.addView(tvVerInfo);
+        root.addView(verRow);
+
+        String cleanNotes = (notes == null || notes.trim().isEmpty())
+                ? "• อัปเดตฟีเจอร์ล่าสุดและปรับปรุงความเสถียร\n• ค่าเซิร์ฟเวอร์และกล้องที่บันทึกไว้ยังคงอยู่ครบทั้งหมด\n• ไม่ต้องสแกน QR Code ใหม่"
+                : notes.replace("##", "").replace("**", "").trim();
+        if (cleanNotes.length() > 380) cleanNotes = cleanNotes.substring(0, 380) + "...";
+
+        TextView tvNotes = new TextView(this);
+        tvNotes.setText(cleanNotes);
+        tvNotes.setIncludeFontPadding(true);
+        tvNotes.setTextColor(inkSub);
+        tvNotes.setTextSize(13f);
+        tvNotes.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        nlp.topMargin = dp(12);
+        tvNotes.setLayoutParams(nlp);
+        root.addView(tvNotes);
+
+        dlgPbUpdate = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        dlgPbUpdate.setMax(100);
+        dlgPbUpdate.setProgress(0);
+        dlgPbUpdate.setProgressTintList(ColorStateList.valueOf(priBg));
+        dlgPbUpdate.setVisibility(View.GONE);
+        LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+        pblp.topMargin = dp(14);
+        dlgPbUpdate.setLayoutParams(pblp);
+        root.addView(dlgPbUpdate);
+
+        dlgTvProgress = new TextView(this);
+        dlgTvProgress.setIncludeFontPadding(true);
+        dlgTvProgress.setTextColor(Color.parseColor(darkMode ? "#FCD34D" : "#0369A1"));
+        dlgTvProgress.setTextSize(12.5f);
+        dlgTvProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(6);
+        dlgTvProgress.setLayoutParams(plp);
+        root.addView(dlgTvProgress);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        brlp.topMargin = dp(16);
+        btnRow.setLayoutParams(brlp);
+
+        MaterialButton btnLater = new MaterialButton(this);
+        btnLater.setText("ไว้ทีหลัง");
+        btnLater.setIncludeFontPadding(true);
+        btnLater.setCornerRadius(dp(12));
+        btnLater.setMinHeight(dp(48));
+        btnLater.setTextSize(13.5f);
+        btnLater.setTypeface(null, android.graphics.Typeface.BOLD);
+        styleButton(btnLater, secBg, secFg, strokeCol, 1);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        llp.setMarginEnd(dp(8));
+        btnLater.setLayoutParams(llp);
+
+        dlgBtnNow = new MaterialButton(this);
+        dlgBtnNow.setText(isNewer ? ("อัปเดตเป็น v" + targetVer) : "ดาวน์โหลดติดตั้งทับ");
+        dlgBtnNow.setIncludeFontPadding(true);
+        dlgBtnNow.setCornerRadius(dp(12));
+        dlgBtnNow.setMinHeight(dp(48));
+        dlgBtnNow.setTextSize(13.5f);
+        dlgBtnNow.setTypeface(null, android.graphics.Typeface.BOLD);
+        styleButton(dlgBtnNow, priBg, priFg, 0, 0);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f);
+        dlgBtnNow.setLayoutParams(rlp);
+
+        btnRow.addView(btnLater);
+        btnRow.addView(dlgBtnNow);
+        root.addView(btnRow);
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(root).create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+        btnLater.setOnClickListener(v -> dialog.dismiss());
+        dlgBtnNow.setOnClickListener(v -> startApkDownloadAndInstall(apkUrl, targetVer));
+        customUpdateDialog = dialog;
+        dialog.show();
     }
 
     private UpdateInfo fetchLatestReleaseInfo() {
@@ -1749,6 +1911,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 JSONObject obj = new JSONObject(sb.toString());
                 String tag = obj.optString("tag_name", "").replaceFirst("^[vV]", "").trim();
+                String notes = obj.optString("body", "").trim();
                 String apkUrl = "";
                 JSONArray assets = obj.optJSONArray("assets");
                 if (assets != null) {
@@ -1763,7 +1926,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (apkUrl.isEmpty()) apkUrl = FALLBACK_APK_URL;
                 if (!tag.isEmpty()) {
-                    return new UpdateInfo(true, tag, apkUrl, "GitHub Releases");
+                    return new UpdateInfo(true, tag, apkUrl, "GitHub Releases", notes);
                 }
             }
         } catch (Exception ignored) {
@@ -1771,7 +1934,7 @@ public class MainActivity extends AppCompatActivity {
             if (conn != null) conn.disconnect();
         }
 
-        // 2. Fallback: Connected Windows/Linux PC Server (/api/health + /download/app.apk)
+        // 2. Fallback: Connected Windows/Linux PC Server (/api/health + /download/apk)
         String base = getActiveBaseUrl();
         try {
             URL url = new URL(base + "api/health");
@@ -1787,7 +1950,7 @@ public class MainActivity extends AppCompatActivity {
                 JSONObject obj = new JSONObject(sb.toString());
                 String ver = obj.optString("version", "").replaceFirst("^[vV]", "").trim();
                 if (!ver.isEmpty()) {
-                    return new UpdateInfo(true, ver, base + "download/apk", "เซิร์ฟเวอร์ในบ้าน");
+                    return new UpdateInfo(true, ver, base + "download/apk", "เซิร์ฟเวอร์ในบ้าน", "");
                 }
             }
         } catch (Exception ignored) {
@@ -1795,7 +1958,7 @@ public class MainActivity extends AppCompatActivity {
             if (conn != null) conn.disconnect();
         }
 
-        return new UpdateInfo(false, "", "", "");
+        return new UpdateInfo(false, "", "", "", "");
     }
 
     private void checkForAppUpdate(boolean userInitiated) {
@@ -1828,6 +1991,7 @@ public class MainActivity extends AppCompatActivity {
 
                 latestFoundVersion = info.version;
                 latestFoundApkUrl = info.apkUrl;
+                latestFoundNotes = info.notes;
                 if (tvLatestVerBox != null) {
                     tvLatestVerBox.setText("v" + info.version);
                     tvLatestVerBox.setTextColor(Color.parseColor(darkMode ? "#4ADE80" : "#0275B8"));
@@ -1846,8 +2010,8 @@ public class MainActivity extends AppCompatActivity {
                         bannerUpdate.setVisibility(View.VISIBLE);
                     }
 
-                    if (userInitiated || autoUpdateEnabled) {
-                        Toast.makeText(this, "พบเวอร์ชันใหม่ v" + info.version + " กำลังดาวน์โหลดอัปเดตอัตโนมัติ...", Toast.LENGTH_SHORT).show();
+                    showCustomUpdateDialog(info.version, info.apkUrl, info.notes, info.sourceLabel);
+                    if (autoUpdateEnabled) {
                         startApkDownloadAndInstall(info.apkUrl, info.version);
                     }
                 } else {
@@ -1874,6 +2038,9 @@ public class MainActivity extends AppCompatActivity {
         tvUpdateProgress.setVisibility(View.VISIBLE);
         tvUpdateProgress.setTextColor(Color.parseColor(darkMode ? "#FCD34D" : "#0369A1"));
         tvUpdateProgress.setText("กำลังเชื่อมต่อเพื่อดาวน์โหลดไฟล์ติดตั้ง...");
+        if (dlgPbUpdate != null) { dlgPbUpdate.setVisibility(View.VISIBLE); dlgPbUpdate.setIndeterminate(true); }
+        if (dlgTvProgress != null) { dlgTvProgress.setVisibility(View.VISIBLE); dlgTvProgress.setText("กำลังดาวน์โหลด v" + targetVersion + "..."); }
+        if (dlgBtnNow != null) { dlgBtnNow.setEnabled(false); dlgBtnNow.setText("กำลังดาวน์โหลด..."); }
 
         updatePool.execute(() -> {
             File outFile = null;
@@ -1907,12 +2074,17 @@ public class MainActivity extends AppCompatActivity {
                                 if (isFinishing() || isDestroyed()) return;
                                 if (tCopy > 0) {
                                     int pct = (int) Math.min(100, (dCopy * 100L) / tCopy);
+                                    String txt = String.format("กำลังดาวน์โหลด %d%% (%.2f / %.2f MB)",
+                                            pct, dCopy / 1048576.0, tCopy / 1048576.0);
                                     pbUpdate.setIndeterminate(false);
                                     pbUpdate.setProgress(pct);
-                                    tvUpdateProgress.setText(String.format("กำลังดาวน์โหลด %d%% (%.2f / %.2f MB)",
-                                            pct, dCopy / 1048576.0, tCopy / 1048576.0));
+                                    tvUpdateProgress.setText(txt);
+                                    if (dlgPbUpdate != null) { dlgPbUpdate.setIndeterminate(false); dlgPbUpdate.setProgress(pct); }
+                                    if (dlgTvProgress != null) dlgTvProgress.setText(txt);
                                 } else {
-                                    tvUpdateProgress.setText(String.format("กำลังดาวน์โหลด %.2f MB...", dCopy / 1048576.0));
+                                    String txt = String.format("กำลังดาวน์โหลด %.2f MB...", dCopy / 1048576.0);
+                                    tvUpdateProgress.setText(txt);
+                                    if (dlgTvProgress != null) dlgTvProgress.setText(txt);
                                 }
                             });
                         }
@@ -1945,15 +2117,21 @@ public class MainActivity extends AppCompatActivity {
                 if (finalErr != null || readyApk == null || !readyApk.exists()) {
                     pbUpdate.setVisibility(View.GONE);
                     btnCheckUpdate.setText("ตรวจหาและอัปเดตตอนนี้");
-                    tvUpdateProgress.setTextColor(Color.parseColor("#FCA5A5"));
+                    tvUpdateProgress.setTextColor(Color.parseColor(darkMode ? "#FCA5A5" : "#DC2626"));
                     tvUpdateProgress.setText("ดาวน์โหลดไม่สำเร็จ: " + (finalErr == null ? "กรุณาลองใหม่" : finalErr));
+                    if (dlgPbUpdate != null) dlgPbUpdate.setVisibility(View.GONE);
+                    if (dlgTvProgress != null) dlgTvProgress.setText("ดาวน์โหลดไม่สำเร็จ: " + (finalErr == null ? "กรุณาลองใหม่" : finalErr));
+                    if (dlgBtnNow != null) { dlgBtnNow.setEnabled(true); dlgBtnNow.setText("ลองใหม่อีกครั้ง"); }
                     return;
                 }
                 pbUpdate.setIndeterminate(false);
                 pbUpdate.setProgress(100);
-                tvUpdateProgress.setTextColor(Color.parseColor("#86EFAC"));
+                tvUpdateProgress.setTextColor(Color.parseColor(darkMode ? "#86EFAC" : "#15803D"));
                 tvUpdateProgress.setText("ดาวน์โหลดสำเร็จแล้ว — กำลังเปิดหน้าต่างติดตั้งอัปเดต...");
                 btnCheckUpdate.setText("ติดตั้งเวอร์ชัน v" + targetVersion + " เลย");
+                if (dlgPbUpdate != null) { dlgPbUpdate.setIndeterminate(false); dlgPbUpdate.setProgress(100); }
+                if (dlgTvProgress != null) dlgTvProgress.setText("ดาวน์โหลดเสร็จแล้ว! กำลังเปิดหน้าติดตั้ง...");
+                if (dlgBtnNow != null) { dlgBtnNow.setEnabled(true); dlgBtnNow.setText("ติดตั้งเลย"); }
                 launchApkInstaller(readyApk);
             });
         });

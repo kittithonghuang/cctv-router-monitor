@@ -30,7 +30,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stime
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
 _status_cache = {"ts": 0.0, "data": None}
@@ -277,6 +277,8 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   body.in-app { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   body.in-app .site-header, body.in-app .tabs, body.in-app .router-bar { display: none !important; }
   body.in-app .wrap { padding-top: 10px; }
+  body.in-app .vhead { padding-top: 10px !important; }
+  body.in-app .vfoot { padding-bottom: 10px !important; }
   button { font-family: inherit; cursor: pointer; }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 
@@ -804,11 +806,11 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   }
   .viewer.fs .v-fs-hint { display: none; }
   .vhead {
-    color: #F8FAFC;
+    color: var(--nav-ink);
     padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
-    background: rgba(15, 23, 42, 0.95);
-    border-bottom: 1px solid #1E2D45;
+    background: var(--nav-bg);
+    border-bottom: 1px solid var(--line);
   }
   .vhead-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .live-pill {
@@ -822,10 +824,10 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   .vbody {
     position: relative; flex: 1;
     display: flex; align-items: center; justify-content: center;
-    padding: 8px; overflow: hidden; background: #000;
+    padding: 4px; overflow: hidden; background: #000;
   }
   .vbody img, .vbody video {
-    max-width: 100%; max-height: 100%; border-radius: 8px; background: #000; object-fit: contain;
+    width: 100%; height: 100%; max-width: 100%; max-height: 100%; border-radius: 6px; background: #000; object-fit: contain;
   }
   .v-loader {
     position: absolute; inset: 0; display: none;
@@ -841,21 +843,21 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   .vfoot {
-    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-    background: var(--nav-bg);
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--card);
     border-top: 1px solid var(--line);
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
   }
   .vfoot-btns { display: flex; gap: 6px; flex: 1; }
-  .vfoot .btn { min-height: 44px; font-size: 12.5px; padding: 8px 8px; }
+  .vfoot .btn { min-height: 44px; font-size: 12px; padding: 8px 6px; gap: 4px; white-space: nowrap; }
   .viewer.fs .ptz-dock { display: none !important; }
 
-  /* Sleek Mobile PTZ Directional Controller Dock (Live Camera View) */
+  /* Sleek Mobile Virtual Analog Joystick + Angle Lock Dock (Live Camera View) */
   .ptz-dock {
     display: none;
     background: var(--card);
     border-top: 1px solid var(--line);
-    padding: 10px 14px;
+    padding: 10px 14px 12px;
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
@@ -870,19 +872,59 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     display: inline-flex; align-items: center; gap: 6px;
   }
   .ptz-status {
-    font-size: 11.5px; font-weight: 600; color: var(--sub);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58%;
+    font-size: 11.5px; font-weight: 700; color: var(--sub);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56%;
   }
+  .ptz-status.locked { color: var(--amber); }
   .ptz-grid-wrap {
     display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    max-width: 440px; margin: 0 auto;
+    max-width: 450px; margin: 0 auto;
   }
-  .ptz-dpad {
-    display: grid;
-    grid-template-columns: repeat(3, 52px);
-    grid-template-rows: repeat(3, 48px);
-    gap: 6px;
+  .joy-zone {
+    position: relative;
+    width: 144px; height: 144px;
+    border-radius: 50%;
+    background: radial-gradient(circle at center, var(--surface) 0%, var(--card-elev) 72%, var(--surface) 100%);
+    border: 2px solid var(--line-strong);
+    box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.35);
     flex-shrink: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color 140ms ease, opacity 140ms ease;
+  }
+  .joy-zone.active { border-color: var(--accent); box-shadow: inset 0 0 22px rgba(34, 197, 94, 0.18), 0 0 12px rgba(34, 197, 94, 0.22); }
+  html[data-theme="light"] .joy-zone.active { box-shadow: inset 0 0 22px rgba(2, 117, 184, 0.16), 0 0 12px rgba(2, 117, 184, 0.22); }
+  .joy-zone.locked { border-color: var(--amber); opacity: 0.72; }
+  .joy-ring {
+    position: absolute; inset: 14px; border-radius: 50%;
+    border: 1px dashed var(--line-strong); pointer-events: none;
+  }
+  .joy-arrow {
+    position: absolute; width: 22px; height: 22px;
+    display: grid; place-items: center;
+    color: var(--sub); pointer-events: none; opacity: 0.85;
+  }
+  .joy-arrow.up { top: 4px; left: 50%; transform: translateX(-50%); }
+  .joy-arrow.down { bottom: 4px; left: 50%; transform: translateX(-50%); }
+  .joy-arrow.left { left: 4px; top: 50%; transform: translateY(-50%); }
+  .joy-arrow.right { right: 4px; top: 50%; transform: translateY(-50%); }
+  .joy-arrow.lit { color: var(--accent); opacity: 1; }
+  .joy-thumb {
+    position: relative; z-index: 3;
+    width: 58px; height: 58px; border-radius: 50%;
+    background: linear-gradient(145deg, var(--accent) 0%, var(--blue) 100%);
+    color: var(--accent-ink);
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 10.5px; font-weight: 800; pointer-events: none;
+    transition: transform 95ms ease-out;
+  }
+  .joy-zone.active .joy-thumb { transition: none; }
+  .joy-zone.locked .joy-thumb {
+    background: var(--amber); color: #1C1917; border-color: rgba(255,255,255,0.65);
   }
   .ptz-btn {
     border: 1px solid var(--line-strong);
@@ -901,17 +943,21 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     color: var(--accent-ink);
     border-color: var(--accent);
   }
-  .ptz-center {
-    background: var(--surface);
-    color: var(--amber);
-    border-color: var(--line-strong);
-    font-size: 11px;
+  .ptz-btn.btn-lock-on {
+    background: #F59E0B;
+    color: #1C1917;
+    border-color: #FBBF24;
+  }
+  .ptz-btn.btn-lock-off {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
   }
   .ptz-side {
-    flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
   }
   .ptz-side .ptz-btn {
-    min-height: 48px; padding: 6px 8px; gap: 5px; font-size: 12.5px;
+    min-height: 46px; padding: 6px 8px; gap: 5px; font-size: 12px;
   }
   .ptz-side .ptz-wide { grid-column: 1 / -1; }
 
@@ -995,7 +1041,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
 
     <!-- Single Unified Continuous Video Player at TOP -->
     <div class="tl-stage" id="tlStage">
-      <video id="tlVideo" playsinline webkit-playsinline preload="auto"></video>
+      <video id="tlVideo" playsinline webkit-playsinline preload="auto" poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%23020617'/%3E%3C/svg%3E"></video>
       <div class="tl-overlay-clock" id="tlOverlayClock">--:--:--</div>
       <button type="button" class="tl-fs-exit" onclick="setTlFullscreen(false)">ออกเต็มจอ</button>
       <div class="tl-empty-stage" id="tlEmpty">
@@ -1076,7 +1122,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
       <span class="live-pill" id="vLivePill"><span class="dot"></span>LIVE</span>
       <div class="vtitle" id="vTitle">ภาพสด</div>
     </div>
-    <button type="button" class="icon-btn" onclick="closeViewer()" aria-label="ปิดหน้าต่างแสดงผล" style="background:#1E293B;color:#F8FAFC;border-color:#334155">
+    <button type="button" class="icon-btn" onclick="closeViewer()" aria-label="ปิดหน้าต่างแสดงผล" style="background:rgba(255,255,255,0.14);color:var(--nav-ink);border-color:rgba(255,255,255,0.3)">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
       <span>ปิด</span>
     </button>
@@ -1092,49 +1138,44 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     </div>
     <div class="v-fs-hint" id="vFsHint">แตะภาพ 2 ครั้งเพื่อดูเต็มจอ</div>
   </div>
-  <div class="ptz-dock" id="vPtzDock" aria-label="แผงบังคับหมุนกล้อง PTZ">
+  <div class="ptz-dock" id="vPtzDock" aria-label="จอยสติ๊กบังคับหมุนกล้องและล็อกมุมกล้อง">
     <div class="ptz-hdr">
       <span class="ptz-label">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
-        <span>บังคับหมุนกล้อง (กดค้างเพื่อหมุน)</span>
+        <span>จอยสติ๊กคุมกล้อง</span>
       </span>
       <span class="ptz-status" id="ptzStatus">พร้อมควบคุม</span>
     </div>
     <div class="ptz-grid-wrap">
-      <div class="ptz-dpad" role="group" aria-label="ทิศทางหมุนกล้อง">
-        <span></span>
-        <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="1" data-ptz-z="0" aria-label="หมุนกล้องขึ้น">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
-        </button>
-        <span></span>
-        <button type="button" class="ptz-btn" data-ptz-x="-1" data-ptz-y="0" data-ptz-z="0" aria-label="หมุนกล้องซ้าย">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-        </button>
-        <button type="button" class="ptz-btn ptz-center" onclick="sendPtzAction('stop')" aria-label="หยุดหมุนกล้อง">หยุด</button>
-        <button type="button" class="ptz-btn" data-ptz-x="1" data-ptz-y="0" data-ptz-z="0" aria-label="หมุนกล้องขวา">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
-        <span></span>
-        <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="-1" data-ptz-z="0" aria-label="หมุนกล้องลง">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
-        <span></span>
+      <div class="joy-zone" id="joyZone" role="application" aria-label="จอยสติ๊กบังคับทิศทางกล้อง ขึ้น ลง ซ้าย ขวา">
+        <div class="joy-ring" aria-hidden="true"></div>
+        <span class="joy-arrow up" id="joyArrUp" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="18 15 12 9 6 15"/></svg></span>
+        <span class="joy-arrow down" id="joyArrDown" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="6 9 12 15 18 9"/></svg></span>
+        <span class="joy-arrow left" id="joyArrLeft" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="15 18 9 12 15 6"/></svg></span>
+        <span class="joy-arrow right" id="joyArrRight" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="9 18 15 12 9 6"/></svg></span>
+        <div class="joy-thumb" id="joyThumb">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" id="joyThumbIcon" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+          <span id="joyThumbLabel">ลาก</span>
+        </div>
       </div>
       <div class="ptz-side">
+        <button type="button" class="ptz-btn ptz-wide btn-lock-off" id="ptzLockBtn" onclick="togglePtzAngleLock()" aria-label="ล็อกหรือปลดล็อกมุมกล้องตรงตำแหน่งนี้">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" id="ptzLockIcon" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+          <span id="ptzLockLabel">ล็อกมุมกล้องตรงนี้</span>
+        </button>
+        <button type="button" class="ptz-btn" id="ptzGotoLockBtn" onclick="sendPtzAction('goto_lock')" aria-label="หมุนกล้องกลับมุมที่ล็อกไว้">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>กลับมุมล็อก</span>
+        </button>
+        <button type="button" class="ptz-btn" id="ptzSpeedBtn" onclick="cyclePtzSpeed()" aria-label="ปรับความเร็วหมุนกล้อง">ความเร็ว: ปกติ</button>
         <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="0" data-ptz-z="1" aria-label="ซูมเข้า">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
           <span>ซูม+</span>
         </button>
         <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="0" data-ptz-z="-1" aria-label="ซูมออก">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
           <span>ซูม-</span>
         </button>
-        <button type="button" class="ptz-btn" onclick="sendPtzAction('home')" aria-label="หมุนกล้องกลับจุดกึ่งกลาง">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-          <span>กลาง</span>
-        </button>
-        <button type="button" class="ptz-btn" id="ptzSpeedBtn" onclick="cyclePtzSpeed()" aria-label="ปรับความเร็วหมุนกล้อง">ความเร็ว: ปกติ</button>
-        <button type="button" class="ptz-btn ptz-wide" onclick="togglePtzDock(false)">ซ่อนปุ่มบังคับ</button>
       </div>
     </div>
   </div>
@@ -1403,20 +1444,20 @@ function openLive(idx, name, startFullscreen) {
 
   document.getElementById('vFoot').innerHTML = `
     <div class="vfoot-btns">
-      <button type="button" class="btn btn-secondary" onclick="togglePtzDock()" id="btnTogglePtz" title="เปิดหรือซ่อนปุ่มบังคับหมุนกล้อง">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
-        <span>บังคับกล้อง</span>
+      <button type="button" class="btn btn-secondary" onclick="togglePtzDock()" id="btnTogglePtz" title="เปิดหรือซ่อนจอยสติ๊ก">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+        <span>จอยคุม</span>
       </button>
       <a class="btn btn-secondary" href="/snapshot/${idx}?t=${Date.now()}" download="snap_cam${idx + 1}.jpg" style="text-decoration:none">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
         <span>เซฟภาพ</span>
       </a>
       <button type="button" class="btn btn-secondary" onclick="openLive(${idx}, '${name.replace(/'/g, '')}', false)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        <span>เชื่อมใหม่</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span>รีเฟรช</span>
       </button>
       <button type="button" class="btn btn-primary" onclick="toggleLiveFullscreen()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
         <span>เต็มจอ</span>
       </button>
     </div>`;
@@ -1429,10 +1470,35 @@ let ptzSpeedLabel = 'ปกติ';
 let ptzDownAt = 0;
 let ptzActiveBtn = null;
 let ptzStopTimer = null;
+let ptzLocked = false;
 
-function setPtzStatusText(msg) {
+function setPtzStatusText(msg, isLocked) {
   const el = document.getElementById('ptzStatus');
-  if (el) el.textContent = msg;
+  if (el) {
+    el.textContent = msg;
+    el.classList.toggle('locked', !!isLocked);
+  }
+}
+
+function renderPtzLockUi(locked) {
+  ptzLocked = !!locked;
+  const zone = document.getElementById('joyZone');
+  const btn = document.getElementById('ptzLockBtn');
+  const lbl = document.getElementById('ptzLockLabel');
+  const ic = document.getElementById('ptzLockIcon');
+  const tLbl = document.getElementById('joyThumbLabel');
+  if (zone) zone.classList.toggle('locked', ptzLocked);
+  if (btn) {
+    btn.classList.toggle('btn-lock-on', ptzLocked);
+    btn.classList.toggle('btn-lock-off', !ptzLocked);
+  }
+  if (lbl) lbl.textContent = ptzLocked ? 'ปลดล็อกมุมกล้อง' : 'ล็อกมุมกล้องตรงนี้';
+  if (ic) {
+    ic.innerHTML = ptzLocked
+      ? '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+      : '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>';
+  }
+  if (tLbl) tLbl.textContent = ptzLocked ? 'ล็อกอยู่' : 'ลาก';
 }
 
 function togglePtzDock(forceState) {
@@ -1456,9 +1522,16 @@ function cyclePtzSpeed() {
   if (b) b.textContent = 'ความเร็ว: ' + ptzSpeedLabel;
 }
 
+async function togglePtzAngleLock() {
+  if (currentLiveIdx < 0) return;
+  const act = ptzLocked ? 'unlock' : 'lock_here';
+  await sendPtzAction(act);
+}
+
 async function probePtzForCurrentCam() {
   if (currentLiveIdx < 0) return;
-  setPtzStatusText('กำลังเช็ก PTZ...');
+  renderPtzLockUi(false);
+  setPtzStatusText('กำลังเช็ก PTZ...', false);
   try {
     const r = await fetch('/api/ptz/' + currentLiveIdx, {
       method: 'POST',
@@ -1466,13 +1539,16 @@ async function probePtzForCurrentCam() {
       body: JSON.stringify({ action: 'probe' }),
     });
     const d = await r.json();
-    if (d.ok) {
-      setPtzStatusText('ONVIF PTZ พร้อมใช้งาน');
+    renderPtzLockUi(!!d.locked);
+    if (d.locked) {
+      setPtzStatusText('ล็อกมุมกล้องไว้แล้ว', true);
+    } else if (d.ok) {
+      setPtzStatusText('จอยสติ๊ก PTZ พร้อมใช้งาน', false);
     } else {
-      setPtzStatusText(d.message || 'กล้องอาจไม่รองรับ PTZ');
+      setPtzStatusText(d.message || 'กล้องอาจไม่รองรับ PTZ', false);
     }
   } catch (e) {
-    setPtzStatusText('พร้อมส่งคำสั่ง PTZ');
+    setPtzStatusText('พร้อมส่งคำสั่ง PTZ', false);
   }
 }
 
@@ -1485,22 +1561,135 @@ async function sendPtzAction(action, x, y, z) {
       body: JSON.stringify({ action: action, x: x || 0, y: y || 0, z: z || 0 }),
     });
     const d = await r.json();
+    if (typeof d.locked === 'boolean') renderPtzLockUi(d.locked);
     if (d.ok) {
-      if (action === 'move') setPtzStatusText('กำลังหมุนกล้อง...');
-      else if (action === 'home') { setPtzStatusText('กลับจุดกึ่งกลางแล้ว'); toast('สั่งหมุนกล้องกลับจุดกึ่งกลางแล้ว'); }
-      else setPtzStatusText('ONVIF PTZ พร้อมใช้งาน');
+      if (action === 'lock_here') {
+        setPtzStatusText('ล็อกมุมกล้องตรงจุดนี้แล้ว', true);
+        toast(d.message || 'ล็อกมุมกล้องให้จับภาพตำแหน่งนี้เรียบร้อยแล้ว');
+      } else if (action === 'unlock') {
+        setPtzStatusText('ปลดล็อกแล้ว — ลากจอยเพื่อหมุนได้', false);
+        toast('ปลดล็อกมุมกล้องแล้ว');
+      } else if (action === 'goto_lock' || action === 'home') {
+        setPtzStatusText(d.locked ? 'กลับมามุมที่ล็อกไว้แล้ว' : 'กลับจุดมุมล็อกแล้ว', !!d.locked);
+        toast(d.message || 'หมุนกล้องกลับตำแหน่งที่ล็อกไว้แล้ว');
+      } else if (action === 'move') {
+        setPtzStatusText('กำลังหมุนกล้อง...', false);
+      } else {
+        setPtzStatusText(ptzLocked ? 'ล็อกมุมกล้องไว้แล้ว' : 'จอยสติ๊ก PTZ พร้อมใช้งาน', ptzLocked);
+      }
     } else if (d.message) {
-      setPtzStatusText(d.message);
+      setPtzStatusText(d.message, !!d.locked);
       if (action !== 'stop') toast(d.message);
     }
   } catch (e) {
-    setPtzStatusText('ส่งคำสั่งไม่สำเร็จ');
+    setPtzStatusText('ส่งคำสั่งไม่สำเร็จ', ptzLocked);
   }
 }
 
+// Smooth 360° Virtual Analog Joystick + Zoom Hold Controls
 (function bindPtzControls() {
+  const zone = document.getElementById('joyZone');
+  const thumb = document.getElementById('joyThumb');
+  const tLbl = document.getElementById('joyThumbLabel');
+  const arrUp = document.getElementById('joyArrUp');
+  const arrDown = document.getElementById('joyArrDown');
+  const arrLeft = document.getElementById('joyArrLeft');
+  const arrRight = document.getElementById('joyArrRight');
+  const maxR = 40;
+  let joyDragging = false;
+  let joyLastSendMs = 0;
+  let joyLastX = 0;
+  let joyLastY = 0;
+
+  function litArrows(nx, ny) {
+    if (arrUp) arrUp.classList.toggle('lit', ny > 0.25);
+    if (arrDown) arrDown.classList.toggle('lit', ny < -0.25);
+    if (arrLeft) arrLeft.classList.toggle('lit', nx < -0.25);
+    if (arrRight) arrRight.classList.toggle('lit', nx > 0.25);
+  }
+
+  function dirText(nx, ny) {
+    if (Math.hypot(nx, ny) < 0.2) return 'ลาก';
+    if (Math.abs(nx) > Math.abs(ny) * 1.4) return nx > 0 ? 'ขวา' : 'ซ้าย';
+    if (Math.abs(ny) > Math.abs(nx) * 1.4) return ny > 0 ? 'ขึ้น' : 'ลง';
+    return (ny > 0 ? 'ขึ้น' : 'ลง') + (nx > 0 ? 'ขวา' : 'ซ้าย');
+  }
+
+  function updateJoystick(clientX, clientY, forceSend) {
+    const rect = zone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    thumb.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    const nx = dx / maxR;
+    const ny = -dy / maxR; // screen up is negative dy -> ONVIF tilt up is positive y
+    litArrows(nx, ny);
+    if (tLbl) tLbl.textContent = dirText(nx, ny);
+
+    const mag = Math.hypot(nx, ny);
+    if (mag < 0.2) return;
+    const vx = Number((nx * ptzSpeedVal).toFixed(2));
+    const vy = Number((ny * ptzSpeedVal).toFixed(2));
+    const now = Date.now();
+    if (forceSend || (now - joyLastSendMs > 180 && (Math.abs(vx - joyLastX) > 0.14 || Math.abs(vy - joyLastY) > 0.14))) {
+      joyLastSendMs = now;
+      joyLastX = vx;
+      joyLastY = vy;
+      sendPtzAction('move', vx, vy, 0);
+    }
+  }
+
+  function stopJoystick() {
+    if (!joyDragging) return;
+    joyDragging = false;
+    zone.classList.remove('active');
+    thumb.style.transform = 'translate(0px, 0px)';
+    litArrows(0, 0);
+    if (tLbl) tLbl.textContent = ptzLocked ? 'ล็อกอยู่' : 'ลาก';
+    const heldMs = Date.now() - ptzDownAt;
+    clearTimeout(ptzStopTimer);
+    if (heldMs < 240) {
+      ptzStopTimer = setTimeout(() => sendPtzAction('stop'), 240 - heldMs);
+    } else {
+      sendPtzAction('stop');
+    }
+  }
+
+  if (zone && thumb) {
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (ptzLocked) {
+        toast('ล็อกมุมกล้องไว้อยู่ — แตะปุ่ม "ปลดล็อกมุมกล้อง" ก่อนหมุนค่ะ');
+        return;
+      }
+      clearTimeout(ptzStopTimer);
+      joyDragging = true;
+      ptzDownAt = Date.now();
+      joyLastX = 0; joyLastY = 0; joyLastSendMs = 0;
+      zone.classList.add('active');
+      try { zone.setPointerCapture(e.pointerId); } catch (_) {}
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch (_) {}
+      updateJoystick(e.clientX, e.clientY, true);
+    });
+    zone.addEventListener('pointermove', (e) => {
+      if (!joyDragging) return;
+      e.preventDefault();
+      updateJoystick(e.clientX, e.clientY, false);
+    });
+    zone.addEventListener('pointerup', stopJoystick);
+    zone.addEventListener('pointercancel', stopJoystick);
+    zone.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // Zoom hold buttons
   const btns = document.querySelectorAll('.ptz-btn[data-ptz-x]');
-  function releasePtz() {
+  function releaseZoom() {
     if (!ptzActiveBtn) return;
     ptzActiveBtn.classList.remove('pressed');
     ptzActiveBtn = null;
@@ -1515,6 +1704,10 @@ async function sendPtzAction(action, x, y, z) {
   btns.forEach(btn => {
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (ptzLocked) {
+        toast('ล็อกมุมกล้องไว้อยู่ — แตะปุ่ม "ปลดล็อกมุมกล้อง" ก่อนซูมค่ะ');
+        return;
+      }
       clearTimeout(ptzStopTimer);
       ptzActiveBtn = btn;
       ptzDownAt = Date.now();
@@ -1525,9 +1718,9 @@ async function sendPtzAction(action, x, y, z) {
       const dz = Number(btn.dataset.ptzZ || 0) * ptzSpeedVal;
       sendPtzAction('move', dx, dy, dz);
     });
-    btn.addEventListener('pointerup', releasePtz);
-    btn.addEventListener('pointercancel', releasePtz);
-    btn.addEventListener('pointerleave', releasePtz);
+    btn.addEventListener('pointerup', releaseZoom);
+    btn.addEventListener('pointercancel', releaseZoom);
+    btn.addEventListener('pointerleave', releaseZoom);
     btn.addEventListener('contextmenu', (e) => e.preventDefault());
   });
 })();
@@ -2081,7 +2274,7 @@ function playTimelineSegment(idx, offsetSec, autoPlay) {
   } else {
     tlPendingOffset = { offset: offsetSec, play: !!autoPlay };
     v.dataset.url = seg.url;
-    v.src = seg.url;
+    v.src = seg.url + (offsetSec > 0 ? `#t=${offsetSec.toFixed(1)}` : '#t=0.1');
     v.load();
   }
 }
@@ -2563,12 +2756,79 @@ def _discover_onvif_ptz(cam):
     return None
 
 
-def ptz_control_camera(cam, action, x=0.0, y=0.0, z=0.0):
+def _save_cfg(cfg):
+    try:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=4)
+    except Exception:
+        pass
+
+
+def _extract_preset_token(xml_text):
+    try:
+        root = ET.fromstring(xml_text)
+        for el in root.iter():
+            if el.tag.split("}")[-1].lower() == "presettoken" and (el.text or "").strip():
+                return el.text.strip()
+    except Exception:
+        pass
+    return ""
+
+
+def ptz_control_camera(cam, action, x=0.0, y=0.0, z=0.0, cfg=None, cam_idx=-1):
+    locked = bool(cam.get("PtzLocked", False))
+    saved_preset = str(cam.get("PtzLockPreset") or "").strip()
+
+    if action == "unlock":
+        cam["PtzLocked"] = False
+        if cfg is not None:
+            _save_cfg(cfg)
+        return {"ok": True, "locked": False, "message": "ปลดล็อกมุมกล้องแล้ว"}
+
     info = _discover_onvif_ptz(cam)
-    if not info:
-        return {"ok": False, "message": "ไม่พบพอร์ต ONVIF PTZ (เช็กรหัสผ่านกล้อง หรือเปิด ONVIF ในแอปกล้อง)"}
     if action == "probe":
-        return {"ok": True, "port": info["port"], "token": info["token"], "message": "ONVIF PTZ พร้อมใช้งาน"}
+        if info:
+            return {"ok": True, "port": info["port"], "token": info["token"], "locked": locked, "has_preset": bool(saved_preset), "message": "จอยสติ๊ก PTZ พร้อมใช้งาน"}
+        return {"ok": False, "locked": locked, "has_preset": bool(saved_preset), "message": "ไม่พบพอร์ต ONVIF PTZ (เช็กรหัสผ่านหรือเปิด ONVIF ในแอปกล้อง)"}
+
+    if action == "lock_here":
+        preset_tok = saved_preset
+        preset_saved_on_cam = False
+        if info:
+            user = (cam.get("User") or "").strip()
+            pw = cam.get("Pass") or ""
+            tok = _xml_escape(info["token"])
+            pt_tag = f'<PresetToken>{_xml_escape(saved_preset)}</PresetToken>' if saved_preset else ""
+            body = (
+                '<SetPreset xmlns="http://www.onvif.org/ver20/ptz/wsdl">'
+                f'<ProfileToken>{tok}</ProfileToken>'
+                '<PresetName>CCTV_LOCK</PresetName>'
+                f'{pt_tag}'
+                '</SetPreset>'
+            )
+            code, resp_txt = _onvif_soap_call(
+                info["ptz_url"], body, user, pw,
+                soap_action="http://www.onvif.org/ver20/ptz/wsdl/SetPreset",
+                soap11=info["soap11"], timeout=2.2, time_offset_sec=info["time_offset"],
+            )
+            if code == 200 and "Fault" not in resp_txt:
+                preset_saved_on_cam = True
+                new_tok = _extract_preset_token(resp_txt)
+                if new_tok:
+                    preset_tok = new_tok
+        cam["PtzLocked"] = True
+        if preset_tok:
+            cam["PtzLockPreset"] = preset_tok
+        if cfg is not None:
+            _save_cfg(cfg)
+        msg = "บันทึกตำแหน่งมุมกล้องและล็อกมุมนี้เรียบร้อยแล้ว" if preset_saved_on_cam else "ล็อกปุ่มจอยสติ๊กไว้ที่มุมนี้แล้ว (กันเผลอโดนหมุน)"
+        return {"ok": True, "locked": True, "preset": preset_tok, "message": msg}
+
+    if locked and action == "move":
+        return {"ok": False, "locked": True, "message": "ล็อกมุมกล้องไว้อยู่ — กดปุ่ม 'ปลดล็อกมุมกล้อง' ก่อนหมุน"}
+
+    if not info:
+        return {"ok": False, "locked": locked, "message": "ไม่พบพอร์ต ONVIF PTZ (เช็กรหัสผ่านกล้อง หรือเปิด ONVIF ในแอปกล้อง)"}
 
     user = (cam.get("User") or "").strip()
     pw = cam.get("Pass") or ""
@@ -2576,6 +2836,20 @@ def ptz_control_camera(cam, action, x=0.0, y=0.0, z=0.0):
     ptz_url = info["ptz_url"]
     soap11 = info["soap11"]
     t_off = info["time_offset"]
+
+    if action == "goto_lock":
+        if saved_preset:
+            body = (
+                '<GotoPreset xmlns="http://www.onvif.org/ver20/ptz/wsdl">'
+                f'<ProfileToken>{tok}</ProfileToken>'
+                f'<PresetToken>{_xml_escape(saved_preset)}</PresetToken>'
+                '</GotoPreset>'
+            )
+            soap_act = "http://www.onvif.org/ver20/ptz/wsdl/GotoPreset"
+            code, resp_txt = _onvif_soap_call(ptz_url, body, user, pw, soap_action=soap_act, soap11=soap11, timeout=2.2, time_offset_sec=t_off)
+            if code == 200 and "Fault" not in resp_txt:
+                return {"ok": True, "locked": locked, "message": "หมุนกล้องกลับมุมที่ล็อกไว้เรียบร้อยแล้ว"}
+        action = "home"
 
     if action == "move":
         vx = max(-1.0, min(1.0, float(x or 0.0)))
@@ -2615,10 +2889,10 @@ def ptz_control_camera(cam, action, x=0.0, y=0.0, z=0.0):
 
     code, resp_txt = _onvif_soap_call(ptz_url, body, user, pw, soap_action=soap_act, soap11=soap11, timeout=2.0, time_offset_sec=t_off)
     if code == 200 and "Fault" not in resp_txt:
-        return {"ok": True}
+        return {"ok": True, "locked": locked}
     if action == "home":
-        return {"ok": False, "message": "กล้องรุ่นนี้ไม่ได้ตั้งจุดกึ่งกลาง (Home) ไว้"}
-    return {"ok": False, "message": "กล้องรุ่นนี้อาจไม่รองรับการหมุน PTZ หรือชื่อผู้ใช้ไม่มีสิทธิ์"}
+        return {"ok": False, "locked": locked, "message": "ยังไม่ได้ตั้งจุดล็อกไว้ — กด 'ล็อกมุมกล้องตรงนี้' เพื่อบันทึกตำแหน่งก่อน"}
+    return {"ok": False, "locked": locked, "message": "กล้องรุ่นนี้อาจไม่รองรับการหมุน PTZ หรือชื่อผู้ใช้ไม่มีสิทธิ์"}
 
 
 class MobileHandler(BaseHTTPRequestHandler):
@@ -2655,6 +2929,8 @@ class MobileHandler(BaseHTTPRequestHandler):
                 payload.get("x", 0.0),
                 payload.get("y", 0.0),
                 payload.get("z", 0.0),
+                cfg=cfg,
+                cam_idx=idx,
             )
             self._send_json(res)
             return

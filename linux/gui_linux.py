@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 import urllib.parse
 import urllib.request
 
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 GITHUB_LATEST_API = "https://api.github.com/repos/kittithonghuang/cctv-router-monitor/releases/latest"
 FALLBACK_LIN_RUN_URL = "https://github.com/kittithonghuang/cctv-router-monitor/releases/latest/download/CCTV-Monitor-Linux-Installer.run"
 
@@ -38,20 +38,90 @@ os.makedirs(LOG_DIR, exist_ok=True)
 
 CAM_HINT_PORTS = (554, 8899, 8000, 37777, 34567)
 
-COL_BG = "#F4F6FA"
+# UX/UI Pro Max Semantic Desktop Palettes (Midnight Slate Pro Max Dark / Security Sky Blue Light)
+THEMES = {
+    "dark": {
+        "bg": "#0B1120",
+        "head": "#111827",
+        "head_ink": "#F8FAFC",
+        "head_sub": "#94A3B8",
+        "head_pri_bg": "#0EA5E9",
+        "head_pri_fg": "#082F49",
+        "head_btn_bg": "#1E293B",
+        "head_btn_fg": "#E2E8F0",
+        "card": "#162032",
+        "border": "#334155",
+        "text": "#F8FAFC",
+        "sub": "#94A3B8",
+        "primary": "#0EA5E9",
+        "primary_fg": "#082F49",
+        "green": "#22C55E",
+        "green_fg": "#052E16",
+        "green_bg": "#0E2F24",
+        "green_txt": "#4ADE80",
+        "amber": "#F59E0B",
+        "amber_fg": "#1C1917",
+        "teal": "#14B8A6",
+        "teal_fg": "#042F2E",
+        "red": "#DC2626",
+        "red_bg": "#33141B",
+        "red_txt": "#F87171",
+        "gray": "#475569",
+        "gray_bg": "#1E293B",
+        "sec_bg": "#1E293B",
+        "sec_fg": "#E2E8F0",
+        "log_bg": "#070D19",
+        "log_fg": "#86EFAC",
+    },
+    "light": {
+        "bg": "#F0F9FF",
+        "head": "#0369A1",
+        "head_ink": "#FFFFFF",
+        "head_sub": "#E0F2FE",
+        "head_pri_bg": "#FFFFFF",
+        "head_pri_fg": "#0369A1",
+        "head_btn_bg": "#075985",
+        "head_btn_fg": "#FFFFFF",
+        "card": "#FFFFFF",
+        "border": "#BAE6FD",
+        "text": "#0C4A6E",
+        "sub": "#475569",
+        "primary": "#0275B8",
+        "primary_fg": "#FFFFFF",
+        "green": "#16A34A",
+        "green_fg": "#FFFFFF",
+        "green_bg": "#DCFCE7",
+        "green_txt": "#15803D",
+        "amber": "#F59E0B",
+        "amber_fg": "#1C1917",
+        "teal": "#0F766E",
+        "teal_fg": "#FFFFFF",
+        "red": "#DC2626",
+        "red_bg": "#FEE2E2",
+        "red_txt": "#B91C1C",
+        "gray": "#94A3B8",
+        "gray_bg": "#E0F2FE",
+        "sec_bg": "#E0F2FE",
+        "sec_fg": "#0369A1",
+        "log_bg": "#0F172A",
+        "log_fg": "#86EFAC",
+    },
+}
+
+COL_BG = "#F0F9FF"
 COL_WHITE = "#FFFFFF"
-COL_TEXT = "#141D2B"
-COL_SUB = "#526075"
-COL_BLUE = "#2563EB"
-COL_TEAL = "#0D9488"
+COL_TEXT = "#0C4A6E"
+COL_SUB = "#475569"
+COL_BLUE = "#0275B8"
+COL_TEAL = "#0F766E"
 COL_GREEN = "#16A34A"
 COL_GREEN_BG = "#DCFCE7"
 COL_RED = "#DC2626"
 COL_RED_BG = "#FEE2E2"
 COL_GRAY = "#94A3B8"
-COL_GRAY_BG = "#EEF2F6"
-COL_LOG_BG = "#161E2C"
-COL_LOG_FG = "#D2FFDC"
+COL_GRAY_BG = "#E0F2FE"
+COL_LOG_BG = "#0F172A"
+COL_LOG_FG = "#86EFAC"
 
 
 def compare_versions(a, b):
@@ -98,6 +168,7 @@ def default_config():
         "RouterIp": "192.168.0.1",
         "AutoCheck": True,
         "AutoUpdate": True,
+        "DesktopTheme": "light",
         "SoundAlert": True,
         "Telegram": {"BotToken": "", "ChatId": "", "CooldownSec": 30},
         "Cameras": [
@@ -116,6 +187,7 @@ def load_config():
                 cfg = json.load(f)
             if cfg and len(cfg.get("Cameras", [])) == 4:
                 cfg.setdefault("AutoUpdate", True)
+                cfg.setdefault("DesktopTheme", "light")
                 cfg.setdefault("Telegram", {"BotToken": "", "ChatId": "", "CooldownSec": 30})
                 for c in cfg["Cameras"]:
                     c.setdefault("ContinuousRecord", False)
@@ -256,18 +328,20 @@ class CctvLinuxApp(tk.Tk):
         self.busy = False
         self.cards = []
         self.latest_release = None
+        self.theme_name = "dark" if self.cfg.get("DesktopTheme") == "dark" else "light"
+        self.pal = THEMES[self.theme_name]
 
         self.title(f"CCTV & Router Monitor v{APP_VERSION} (Linux) — ระบบตรวจจับคน บันทึก 24 ชม. และดูผ่านมือถือ")
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         self.compact = sh <= 820
-        win_w = min(1120, max(940, sw - 40))
-        win_h = min(740, max(540, sh - 84))
+        win_w = min(1140, max(960, sw - 40))
+        win_h = min(750, max(540, sh - 84))
         pos_x = max(0, (sw - win_w) // 2)
         pos_y = max(0, (sh - win_h - 40) // 2)
         self.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
-        self.minsize(900, 520)
-        self.configure(bg=COL_BG)
+        self.minsize(920, 520)
+        self.configure(bg=self.pal["bg"])
 
         icon_png = os.path.join(SCRIPT_DIR, "app.png")
         if os.path.exists(icon_png):
@@ -352,129 +426,219 @@ class CctvLinuxApp(tk.Tk):
         self._bind_copy_menu(ent, get_all_fn=var.get)
         return ent, var
 
-    def _build_ui(self):
-        pad_y = 7 if self.compact else 12
-        btn_py = 6 if self.compact else 8
-        # Header
-        hdr = tk.Frame(self, bg=COL_WHITE, height=(64 if self.compact else 76), padx=16, pady=(8 if self.compact else 12))
-        hdr.pack(fill="x")
-        hdr.pack_propagate(False)
+    def _hover_shift(self, hex_c):
+        try:
+            h = hex_c.lstrip("#")
+            r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+            d = -16 if (0.299 * r + 0.587 * g + 0.114 * b) > 140 else 18
+            return f"#{max(0, min(255, r + d)):02x}{max(0, min(255, g + d)):02x}{max(0, min(255, b + d)):02x}"
+        except Exception:
+            return hex_c
 
-        left = tk.Frame(hdr, bg=COL_WHITE)
-        left.pack(side="left", fill="y")
-        tk.Label(left, text=f"ระบบกล้องวงจรปิดและเราเตอร์ (Linux v{APP_VERSION})", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
-        self.lbl_sub = tk.Label(left, text="กำลังตรวจสอบสถานะ...", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
+    def _bind_hover(self, btn, base_bg):
+        hov = self._hover_shift(base_bg)
+        btn._base_bg = base_bg
+        btn.configure(activebackground=hov, activeforeground=btn.cget("fg"))
+        btn.bind("<Enter>", lambda _e, b=btn: str(b.cget("state")) != "disabled" and b.configure(bg=self._hover_shift(getattr(b, "_base_bg", base_bg))))
+        btn.bind("<Leave>", lambda _e, b=btn: str(b.cget("state")) != "disabled" and b.configure(bg=getattr(b, "_base_bg", base_bg)))
+
+    def _set_btn_colors(self, btn, bg, fg):
+        btn._base_bg = bg
+        btn.configure(bg=bg, fg=fg, activebackground=self._hover_shift(bg), activeforeground=fg)
+
+    def _build_ui(self):
+        p = self.pal
+        pad_y = 8 if self.compact else 12
+        btn_py = 6 if self.compact else 8
+        # Header (UX/UI Pro Max Branded Security Bar: Forest Emerald Dark / Sky Blue Light)
+        self.hdr = tk.Frame(self, bg=p["head"], height=(66 if self.compact else 78), padx=16, pady=(8 if self.compact else 12))
+        self.hdr.pack(fill="x")
+        self.hdr.pack_propagate(False)
+        self.hdr_div = tk.Frame(self, bg=p["border"], height=2)
+        self.hdr_div.pack(fill="x")
+
+        self.hdr_left = tk.Frame(self.hdr, bg=p["head"])
+        self.hdr_left.pack(side="left", fill="y")
+        self.lbl_title = tk.Label(self.hdr_left, text=f"ระบบกล้องวงจรปิดและเราเตอร์ (Linux v{APP_VERSION})", font=self.f_title, bg=p["head"], fg=p["head_ink"])
+        self.lbl_title.pack(anchor="w")
+        self.lbl_sub = tk.Label(self.hdr_left, text="กำลังตรวจสอบสถานะ...", font=self.f_norm, bg=p["head"], fg=p["head_sub"])
         self.lbl_sub.pack(anchor="w")
 
-        btns = tk.Frame(hdr, bg=COL_WHITE)
-        btns.pack(side="right")
-        self.btn_scan = tk.Button(btns, text="ค้นหากล้อง", command=self.auto_discover_async, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2")
+        self.hdr_btns = tk.Frame(self.hdr, bg=p["head"])
+        self.hdr_btns.pack(side="right")
+        self.btn_scan = tk.Button(self.hdr_btns, text="ค้นหากล้อง", command=self.auto_discover_async, bg=p["head_pri_bg"], fg=p["head_pri_fg"], font=self.f_bold, relief="flat", bd=0, padx=11, pady=btn_py, cursor="hand2")
         self.btn_scan.pack(side="left", padx=3)
-        tk.Button(btns, text="เปิดดูบนมือถือ", command=self.open_mobile_dialog, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
-        tk.Button(btns, text="แจ้งเตือน Telegram", command=self.open_telegram_dialog, bg="#0F766E", fg="white", font=self.f_bold, relief="flat", padx=10, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
-        tk.Button(btns, text="ไฟล์ที่บันทึก", command=self.open_rec_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=9, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
-        tk.Button(btns, text="VPN / 24 ชม.", command=self.open_vpn_dialog, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=9, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
-        tk.Button(btns, text="คู่มือใช้งาน", command=self.open_help_dialog, bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=9, pady=btn_py, cursor="hand2").pack(side="left", padx=3)
+        self.btn_mobile = tk.Button(self.hdr_btns, text="เปิดดูบนมือถือ", command=self.open_mobile_dialog, bg=p["amber"], fg=p["amber_fg"], font=self.f_bold, relief="flat", bd=0, padx=11, pady=btn_py, cursor="hand2")
+        self.btn_mobile.pack(side="left", padx=3)
+        self.btn_tg = tk.Button(self.hdr_btns, text="Telegram", command=self.open_telegram_dialog, bg=p["head_btn_bg"], fg=p["head_btn_fg"], font=self.f_bold, relief="flat", bd=0, padx=10, pady=btn_py, cursor="hand2")
+        self.btn_tg.pack(side="left", padx=3)
+        self.btn_rec = tk.Button(self.hdr_btns, text="ไฟล์ที่บันทึก", command=self.open_rec_dialog, bg=p["head_btn_bg"], fg=p["head_btn_fg"], font=self.f_norm, relief="flat", bd=0, padx=9, pady=btn_py, cursor="hand2")
+        self.btn_rec.pack(side="left", padx=3)
+        self.btn_vpn = tk.Button(self.hdr_btns, text="VPN / 24 ชม.", command=self.open_vpn_dialog, bg=p["head_btn_bg"], fg=p["head_btn_fg"], font=self.f_norm, relief="flat", bd=0, padx=9, pady=btn_py, cursor="hand2")
+        self.btn_vpn.pack(side="left", padx=3)
+        self.btn_theme = tk.Button(self.hdr_btns, text=("โหมดสว่าง" if self.theme_name == "dark" else "โหมดมืด"), command=self.toggle_theme, bg=p["head_btn_bg"], fg=p["head_btn_fg"], font=self.f_bold, relief="flat", bd=0, padx=9, pady=btn_py, cursor="hand2")
+        self.btn_theme.pack(side="left", padx=3)
+        self.btn_help = tk.Button(self.hdr_btns, text="คู่มือ", command=self.open_help_dialog, bg=p["head_btn_bg"], fg=p["head_btn_fg"], font=self.f_bold, relief="flat", bd=0, padx=9, pady=btn_py, cursor="hand2")
+        self.btn_help.pack(side="left", padx=3)
+        for b in (self.btn_scan, self.btn_mobile, self.btn_tg, self.btn_rec, self.btn_vpn, self.btn_theme, self.btn_help):
+            self._bind_hover(b, b.cget("bg"))
 
-        body = tk.Frame(self, bg=COL_BG, padx=14, pady=pad_y)
-        body.pack(fill="both", expand=True)
+        self.body = tk.Frame(self, bg=p["bg"], padx=14, pady=pad_y)
+        self.body.pack(fill="both", expand=True)
 
         # Router banner (top)
-        rframe = tk.Frame(body, bg=COL_WHITE, highlightthickness=1, highlightbackground="#E2E8F0")
-        rframe.pack(side="top", fill="x", pady=(0, 8 if self.compact else 10))
-        self.r_strip = tk.Frame(rframe, bg=COL_GRAY, width=8)
+        self.rframe = tk.Frame(self.body, bg=p["card"], highlightthickness=1, highlightbackground=p["border"])
+        self.rframe.pack(side="top", fill="x", pady=(0, 8 if self.compact else 10))
+        self.r_strip = tk.Frame(self.rframe, bg=p["gray"], width=6)
         self.r_strip.pack(side="left", fill="y")
-        rmid = tk.Frame(rframe, bg=COL_WHITE, padx=12, pady=(6 if self.compact else 9))
-        rmid.pack(side="left", fill="both", expand=True)
-        rtop = tk.Frame(rmid, bg=COL_WHITE)
-        rtop.pack(fill="x")
-        tk.Label(rtop, text="เราเตอร์หลัก (Router)", font=self.f_card, bg=COL_WHITE, fg=COL_TEXT).pack(side="left")
-        self.r_pill = tk.Label(rtop, text="● กำลังเช็ก", font=self.f_bold, bg=COL_GRAY_BG, fg=COL_SUB, padx=10, pady=2)
+        self.rmid = tk.Frame(self.rframe, bg=p["card"], padx=12, pady=(7 if self.compact else 10))
+        self.rmid.pack(side="left", fill="both", expand=True)
+        self.rtop = tk.Frame(self.rmid, bg=p["card"])
+        self.rtop.pack(fill="x")
+        self.r_title_lbl = tk.Label(self.rtop, text="เราเตอร์หลัก (Router)", font=self.f_card, bg=p["card"], fg=p["text"])
+        self.r_title_lbl.pack(side="left")
+        self.r_pill = tk.Label(self.rtop, text="● กำลังเช็ก", font=self.f_bold, bg=p["gray_bg"], fg=p["sub"], padx=10, pady=2)
         self.r_pill.pack(side="left", padx=10)
-        self.r_info, self.r_info_var = self._make_selectable_field(rmid, "กำลังตรวจสอบการเชื่อมต่อเราเตอร์...", self.f_norm, COL_SUB, COL_WHITE)
+        self.r_info, self.r_info_var = self._make_selectable_field(self.rmid, "กำลังตรวจสอบการเชื่อมต่อเราเตอร์...", self.f_norm, p["sub"], p["card"])
         self.r_info.pack(fill="x", pady=(3, 0))
-        tk.Button(rframe, text="เปิดหน้าเราเตอร์", command=self.open_router_web, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=btn_py, cursor="hand2").pack(side="right", padx=12)
+        self.btn_router = tk.Button(self.rframe, text="เปิดหน้าเราเตอร์", command=self.open_router_web, bg=p["sec_bg"], fg=p["sec_fg"], font=self.f_bold, relief="flat", bd=0, padx=12, pady=btn_py, cursor="hand2")
+        self.btn_router.pack(side="right", padx=12)
+        self._bind_hover(self.btn_router, p["sec_bg"])
 
         # Big readable status log — pack at BOTTOM BEFORE grid so it is NEVER clipped on small screens
-        log_wrap = tk.Frame(body, bg=COL_LOG_BG)
-        log_wrap.pack(side="bottom", fill="x")
+        self.log_wrap = tk.Frame(self.body, bg=p["log_bg"], highlightthickness=1, highlightbackground=p["border"])
+        self.log_wrap.pack(side="bottom", fill="x")
         self.txt_log = tk.Text(
-            log_wrap,
+            self.log_wrap,
             height=(4 if self.compact else 5),
-            bg=COL_LOG_BG,
-            fg=COL_LOG_FG,
+            bg=p["log_bg"],
+            fg=p["log_fg"],
             font=self.f_status,
             relief="flat",
             padx=10,
             pady=6,
             state="disabled",
             wrap="word",
-            selectbackground="#2563EB",
-            selectforeground="#FFFFFF",
+            selectbackground=p["primary"],
+            selectforeground=p["primary_fg"],
         )
-        sb = tk.Scrollbar(log_wrap, command=self.txt_log.yview)
+        sb = tk.Scrollbar(self.log_wrap, command=self.txt_log.yview)
         self.txt_log.configure(yscrollcommand=sb.set)
         self.txt_log.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self._bind_copy_menu(self.txt_log, get_all_fn=lambda: self.txt_log.get("1.0", "end-1c"))
 
-        shdr = tk.Frame(body, bg=COL_BG)
-        shdr.pack(side="bottom", fill="x", pady=(6, 3))
-        tk.Label(shdr, text="สถานะการทำงานล่าสุด (เฝ้าระวังอัตโนมัติทุก 10 วินาที • คลุมดำคัดลอกได้)", font=self.f_bold, bg=COL_BG, fg=COL_TEXT).pack(side="left")
+        self.shdr = tk.Frame(self.body, bg=p["bg"])
+        self.shdr.pack(side="bottom", fill="x", pady=(7, 4))
+        self.lbl_log_hdr = tk.Label(self.shdr, text="สถานะการทำงานล่าสุด (เฝ้าระวังอัตโนมัติทุก 10 วินาที • คลุมดำคัดลอกได้)", font=self.f_bold, bg=p["bg"], fg=p["text"])
+        self.lbl_log_hdr.pack(side="left")
         self.btn_update = tk.Button(
-            shdr,
+            self.shdr,
             text=f"อัปเดตอัตโนมัติ (v{APP_VERSION})",
             command=lambda: self.open_update_dialog(auto_countdown=False),
-            bg=COL_GREEN,
-            fg="white",
+            bg=p["green"],
+            fg=p["green_fg"],
             font=self.f_bold,
             relief="flat",
+            bd=0,
             padx=12,
-            pady=3,
+            pady=4,
             cursor="hand2",
         )
         self.btn_update.pack(side="right")
+        self._bind_hover(self.btn_update, p["green"])
 
         # 2x2 camera cards (fills remaining center area cleanly)
-        grid = tk.Frame(body, bg=COL_BG)
-        grid.pack(side="top", fill="both", expand=True)
-        grid.columnconfigure(0, weight=1)
-        grid.columnconfigure(1, weight=1)
-        grid.rowconfigure(0, weight=1)
-        grid.rowconfigure(1, weight=1)
+        self.grid_wrap = tk.Frame(self.body, bg=p["bg"])
+        self.grid_wrap.pack(side="top", fill="both", expand=True)
+        self.grid_wrap.columnconfigure(0, weight=1)
+        self.grid_wrap.columnconfigure(1, weight=1)
+        self.grid_wrap.rowconfigure(0, weight=1)
+        self.grid_wrap.rowconfigure(1, weight=1)
 
         card_gap = 6 if self.compact else 8
-        card_py = 8 if self.compact else 11
+        card_py = 8 if self.compact else 12
         for i in range(4):
             r, c = divmod(i, 2)
-            card = tk.Frame(grid, bg=COL_WHITE, highlightthickness=1, highlightbackground="#E2E8F0")
+            card = tk.Frame(self.grid_wrap, bg=p["card"], highlightthickness=1, highlightbackground=p["border"])
             card.grid(row=r, column=c, sticky="nsew", padx=(0 if c == 0 else card_gap, card_gap if c == 0 else 0), pady=(0 if r == 0 else card_gap, card_gap if r == 0 else 0))
-            strip = tk.Frame(card, bg=COL_GRAY, height=5)
+            strip = tk.Frame(card, bg=p["gray"], height=5)
             strip.pack(fill="x")
-            inner = tk.Frame(card, bg=COL_WHITE, padx=14, pady=card_py)
+            inner = tk.Frame(card, bg=p["card"], padx=14, pady=card_py)
             inner.pack(fill="both", expand=True)
-            top = tk.Frame(inner, bg=COL_WHITE)
+            top = tk.Frame(inner, bg=p["card"])
             top.pack(fill="x")
-            lbl_name = tk.Label(top, text=self.cfg["Cameras"][i]["Name"], font=self.f_card, bg=COL_WHITE, fg=COL_TEXT)
+            lbl_name = tk.Label(top, text=self.cfg["Cameras"][i]["Name"], font=self.f_card, bg=p["card"], fg=p["text"])
             lbl_name.pack(side="left")
-            pill = tk.Label(top, text="● รอเช็ก", font=self.f_bold, bg=COL_GRAY_BG, fg=COL_SUB, padx=9, pady=2)
+            pill = tk.Label(top, text="● รอเช็ก", font=self.f_bold, bg=p["gray_bg"], fg=p["sub"], padx=10, pady=2)
             pill.pack(side="right")
 
-            lbl_info, info_var = self._make_selectable_field(inner, "กำลังตรวจสอบ...", self.f_norm, COL_TEXT, COL_WHITE)
-            lbl_info.pack(fill="x", pady=(5, 2))
-            lbl_hint = tk.Label(inner, text="", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
+            lbl_info, info_var = self._make_selectable_field(inner, "กำลังตรวจสอบ...", self.f_norm, p["text"], p["card"])
+            lbl_info.pack(fill="x", pady=(6, 2))
+            lbl_hint = tk.Label(inner, text="", font=self.f_norm, bg=p["card"], fg=p["sub"])
             lbl_hint.pack(anchor="w")
 
-            brow = tk.Frame(inner, bg=COL_WHITE)
+            brow = tk.Frame(inner, bg=p["card"])
             brow.pack(fill="x", side="bottom", pady=(6, 0))
-            b_live = tk.Button(brow, text="ดูภาพสด", command=lambda idx=i: self.open_live(idx), bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2")
+            b_live = tk.Button(brow, text="ดูภาพสด", command=lambda idx=i: self.open_live(idx), bg=p["primary"], fg=p["primary_fg"], font=self.f_bold, relief="flat", bd=0, padx=12, pady=btn_py, cursor="hand2")
             b_live.pack(side="left", fill="x", expand=True, padx=(0, 6))
-            b_ai = tk.Button(brow, text="ตรวจจับคน", command=lambda idx=i: self.toggle_ai(idx), bg=COL_GREEN, fg="white", font=self.f_bold, relief="flat", padx=12, pady=btn_py, cursor="hand2")
+            b_ai = tk.Button(brow, text="ตรวจจับคน", command=lambda idx=i: self.toggle_ai(idx), bg=p["green"], fg=p["green_fg"], font=self.f_bold, relief="flat", bd=0, padx=12, pady=btn_py, cursor="hand2")
             b_ai.pack(side="left", fill="x", expand=True, padx=(0, 6))
-            b_edit = tk.Button(brow, text="ตั้งค่า", command=lambda idx=i: self.open_cam_dialog(idx), bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=10, pady=btn_py, cursor="hand2")
+            b_edit = tk.Button(brow, text="ตั้งค่า", command=lambda idx=i: self.open_cam_dialog(idx), bg=p["sec_bg"], fg=p["sec_fg"], font=self.f_bold, relief="flat", bd=0, padx=11, pady=btn_py, cursor="hand2")
             b_edit.pack(side="left")
+            for b in (b_live, b_ai, b_edit):
+                self._bind_hover(b, b.cget("bg"))
 
-            self.cards.append({"strip": strip, "name": lbl_name, "pill": pill, "info": lbl_info, "info_var": info_var, "hint": lbl_hint, "live": b_live, "ai": b_ai})
+            self.cards.append({"card": card, "inner": inner, "top": top, "brow": brow, "strip": strip, "name": lbl_name, "pill": pill, "info": lbl_info, "info_var": info_var, "hint": lbl_hint, "live": b_live, "ai": b_ai, "edit": b_edit})
+
+    def toggle_theme(self):
+        self.theme_name = "light" if self.theme_name == "dark" else "dark"
+        self.pal = THEMES[self.theme_name]
+        self.cfg["DesktopTheme"] = self.theme_name
+        save_config(self.cfg)
+        self._apply_theme_widgets()
+        self.log("เปลี่ยนธีมหน้าจอเป็น: " + ("โหมดกลางคืน (สีเขียวเข้มถนอมสายตา)" if self.theme_name == "dark" else "โหมดสว่าง (สีฟ้าคมชัด)"))
+        self.refresh_all_async()
+
+    def _apply_theme_widgets(self):
+        p = self.pal
+        self.configure(bg=p["bg"])
+        self.hdr.configure(bg=p["head"])
+        self.hdr_div.configure(bg=p["border"])
+        self.hdr_left.configure(bg=p["head"])
+        self.hdr_btns.configure(bg=p["head"])
+        self.lbl_title.configure(bg=p["head"], fg=p["head_ink"])
+        self.lbl_sub.configure(bg=p["head"], fg=p["head_sub"])
+        self._set_btn_colors(self.btn_scan, p["head_pri_bg"], p["head_pri_fg"])
+        self._set_btn_colors(self.btn_mobile, p["amber"], p["amber_fg"])
+        for b in (self.btn_tg, self.btn_rec, self.btn_vpn, self.btn_theme, self.btn_help):
+            self._set_btn_colors(b, p["head_btn_bg"], p["head_btn_fg"])
+        self.btn_theme.configure(text=("โหมดสว่าง" if self.theme_name == "dark" else "โหมดมืด"))
+
+        self.body.configure(bg=p["bg"])
+        self.grid_wrap.configure(bg=p["bg"])
+        self.rframe.configure(bg=p["card"], highlightbackground=p["border"])
+        self.rmid.configure(bg=p["card"])
+        self.rtop.configure(bg=p["card"])
+        self.r_title_lbl.configure(bg=p["card"], fg=p["text"])
+        self.r_info.configure(bg=p["card"], readonlybackground=p["card"], fg=p["sub"])
+        self._set_btn_colors(self.btn_router, p["sec_bg"], p["sec_fg"])
+
+        self.shdr.configure(bg=p["bg"])
+        self.lbl_log_hdr.configure(bg=p["bg"], fg=p["text"])
+        self._set_btn_colors(self.btn_update, p["green"], p["green_fg"])
+        self.log_wrap.configure(bg=p["log_bg"], highlightbackground=p["border"])
+        self.txt_log.configure(bg=p["log_bg"], fg=p["log_fg"])
+
+        for ui in self.cards:
+            ui["card"].configure(bg=p["card"], highlightbackground=p["border"])
+            ui["inner"].configure(bg=p["card"])
+            ui["top"].configure(bg=p["card"])
+            ui["brow"].configure(bg=p["card"])
+            ui["name"].configure(bg=p["card"], fg=p["text"])
+            ui["info"].configure(bg=p["card"], readonlybackground=p["card"])
+            ui["hint"].configure(bg=p["card"])
+            self._set_btn_colors(ui["edit"], p["sec_bg"], p["sec_fg"])
 
     def log(self, msg):
         ts = datetime.datetime.now().strftime("%H:%M:%S")
@@ -518,16 +682,17 @@ class CctvLinuxApp(tk.Tk):
             self.busy = False
 
     def _apply_status(self, r_ip, local_ip, r_res, c_res):
+        p = self.pal
         if r_res and r_res["online"]:
-            self.r_strip.configure(bg=COL_GREEN)
-            self.r_pill.configure(text="● ออนไลน์", bg=COL_GREEN_BG, fg=COL_GREEN)
+            self.r_strip.configure(bg=p["green"])
+            self.r_pill.configure(text="● ออนไลน์", bg=p["green_bg"], fg=p["green_txt"])
             self.r_info_var.set(f"IP {r_ip}  •  {signal_text(r_res['ms'])}  •  เครื่องนี้: {local_ip or '-'}")
-            self.r_info.configure(fg=COL_SUB)
+            self.r_info.configure(fg=p["sub"])
         else:
-            self.r_strip.configure(bg=COL_RED)
-            self.r_pill.configure(text="● ออฟไลน์", bg=COL_RED_BG, fg=COL_RED)
+            self.r_strip.configure(bg=p["red"])
+            self.r_pill.configure(text="● ออฟไลน์", bg=p["red_bg"], fg=p["red_txt"])
             self.r_info_var.set(f"ติดต่อเราเตอร์ {r_ip} ไม่ได้ — เช็กสาย LAN หรือ Wi-Fi")
-            self.r_info.configure(fg=COL_RED)
+            self.r_info.configure(fg=p["red_txt"])
 
         online_cnt = 0
         ai_cnt = 0
@@ -546,37 +711,44 @@ class CctvLinuxApp(tk.Tk):
             if rec_only or (ai_running and cont_on):
                 rec_cnt += 1
             if not cam.get("Ip"):
-                ui["strip"].configure(bg=COL_GRAY)
-                ui["pill"].configure(text="● รอเชื่อมต่อ", bg=COL_GRAY_BG, fg=COL_SUB)
+                ui["strip"].configure(bg=p["gray"])
+                ui["pill"].configure(text="● รอเชื่อมต่อ", bg=p["gray_bg"], fg=p["sub"])
                 ui["info_var"].set("ยังไม่ได้เชื่อมกล้องในช่องนี้")
-                ui["info"].configure(fg=COL_SUB)
-                ui["hint"].configure(text="เสียบปลั๊กและต่อสาย LAN เข้าเราเตอร์ ระบบจะเจอให้อัตโนมัติ", fg=COL_SUB)
-                ui["live"].configure(state="disabled", bg=COL_GRAY_BG, fg=COL_SUB)
-                ui["ai"].configure(state="disabled", text="ตรวจจับคน", bg=COL_GRAY_BG, fg=COL_SUB)
+                ui["info"].configure(fg=p["sub"])
+                ui["hint"].configure(text="เสียบปลั๊กและต่อสาย LAN เข้าเราเตอร์ ระบบจะเจอให้อัตโนมัติ", fg=p["sub"])
+                ui["live"].configure(state="disabled")
+                self._set_btn_colors(ui["live"], p["gray_bg"], p["sub"])
+                ui["ai"].configure(state="disabled", text="ตรวจจับคน")
+                self._set_btn_colors(ui["ai"], p["gray_bg"], p["sub"])
                 continue
-            ui["live"].configure(state="normal", bg=COL_BLUE, fg="white")
-            ui["ai"].configure(state="normal", text=("หยุดตรวจจับ" if ai_running else "ตรวจจับคน"), bg=(COL_RED if ai_running else COL_GREEN), fg="white")
+            ui["live"].configure(state="normal")
+            self._set_btn_colors(ui["live"], p["primary"], p["primary_fg"])
+            ui["ai"].configure(state="normal", text=("หยุดตรวจจับ" if ai_running else "ตรวจจับคน"))
+            if ai_running:
+                self._set_btn_colors(ui["ai"], p["red"], "#FFFFFF")
+            else:
+                self._set_btn_colors(ui["ai"], p["green"], p["green_fg"])
             if res and res["online"]:
                 online_cnt += 1
-                ui["strip"].configure(bg=COL_GREEN)
-                ui["pill"].configure(text="● ออนไลน์", bg=COL_GREEN_BG, fg=COL_GREEN)
+                ui["strip"].configure(bg=p["green"])
+                ui["pill"].configure(text="● ออนไลน์", bg=p["green_bg"], fg=p["green_txt"])
                 ui["info_var"].set(f"IP: {cam['Ip']}  •  {signal_text(res['ms'])}")
-                ui["info"].configure(fg=COL_TEXT)
+                ui["info"].configure(fg=p["text"])
                 if ai_running and cont_on:
-                    hint_txt, hint_fg = "กำลังตรวจจับคน + บันทึกต่อเนื่องทุก 10 นาที", COL_BLUE
+                    hint_txt, hint_fg = "กำลังตรวจจับคน + บันทึกต่อเนื่องทุก 10 นาที", p["amber"]
                 elif ai_running:
-                    hint_txt, hint_fg = "กำลังตรวจจับคน + บันทึกเหตุการณ์อัตโนมัติ", COL_BLUE
+                    hint_txt, hint_fg = "กำลังตรวจจับคน + บันทึกเหตุการณ์อัตโนมัติ", p["amber"]
                 elif rec_only:
-                    hint_txt, hint_fg = "กำลังบันทึกตลอด 24 ชม. (แบ่งไฟล์ทุก 10 นาที)", COL_TEAL
+                    hint_txt, hint_fg = "กำลังบันทึกตลอด 24 ชม. (แบ่งไฟล์ทุก 10 นาที)", p["teal"]
                 else:
-                    hint_txt, hint_fg = "พร้อมดูภาพสด และตรวจจับคน AI", COL_GREEN
+                    hint_txt, hint_fg = "พร้อมดูภาพสด และตรวจจับคน AI", p["green_txt"]
                 ui["hint"].configure(text=hint_txt, fg=hint_fg)
             else:
-                ui["strip"].configure(bg=COL_RED)
-                ui["pill"].configure(text="● ออฟไลน์", bg=COL_RED_BG, fg=COL_RED)
+                ui["strip"].configure(bg=p["red"])
+                ui["pill"].configure(text="● ออฟไลน์", bg=p["red_bg"], fg=p["red_txt"])
                 ui["info_var"].set(f"IP: {cam['Ip']}  •  ไม่พบสัญญาณ")
-                ui["info"].configure(fg=COL_RED)
-                ui["hint"].configure(text="เช็กปลั๊กไฟกล้อง หรือสาย LAN", fg=COL_SUB)
+                ui["info"].configure(fg=p["red_txt"])
+                ui["hint"].configure(text="เช็กปลั๊กไฟกล้อง หรือสาย LAN", fg=p["sub"])
 
         r_txt = "เราเตอร์ปกติ" if (r_res and r_res["online"]) else "เราเตอร์ออฟไลน์"
         tg = self.cfg.get("Telegram", {})
