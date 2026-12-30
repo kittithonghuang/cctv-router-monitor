@@ -21,6 +21,10 @@ from tkinter import filedialog, messagebox, ttk
 import urllib.parse
 import urllib.request
 
+APP_VERSION = "1.5.0"
+GITHUB_LATEST_API = "https://api.github.com/repos/kittithonghuang/cctv-router-monitor/releases/latest"
+FALLBACK_LIN_RUN_URL = "https://github.com/kittithonghuang/cctv-router-monitor/releases/latest/download/CCTV-Monitor-Linux-Installer.run"
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
 VENV_PY = os.path.join(SCRIPT_DIR, ".venv", "bin", "python")
@@ -50,10 +54,50 @@ COL_LOG_BG = "#161E2C"
 COL_LOG_FG = "#D2FFDC"
 
 
+def compare_versions(a, b):
+    pa = [int(x) for x in re.findall(r"\d+", str(a or ""))]
+    pb = [int(x) for x in re.findall(r"\d+", str(b or ""))]
+    n = max(len(pa), len(pb))
+    for i in range(n):
+        va = pa[i] if i < len(pa) else 0
+        vb = pb[i] if i < len(pb) else 0
+        if va != vb:
+            return 1 if va > vb else -1
+    return 0
+
+
+def fetch_latest_linux_release(timeout=8):
+    try:
+        req = urllib.request.Request(
+            GITHUB_LATEST_API,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"CCTVMonitorLinux/{APP_VERSION}",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        tag = str(data.get("tag_name") or "").strip()
+        ver = re.sub(r"^[vV]", "", tag)
+        run_url = ""
+        for asset in data.get("assets") or []:
+            if str(asset.get("name") or "") == "CCTV-Monitor-Linux-Installer.run":
+                run_url = str(asset.get("browser_download_url") or "")
+                break
+        if not run_url:
+            run_url = FALLBACK_LIN_RUN_URL
+        if ver:
+            return {"ok": True, "version": ver, "tag": tag, "run_url": run_url}
+    except Exception:
+        pass
+    return {"ok": False, "version": "", "tag": "", "run_url": ""}
+
+
 def default_config():
     return {
         "RouterIp": "192.168.0.1",
         "AutoCheck": True,
+        "AutoUpdate": True,
         "SoundAlert": True,
         "Telegram": {"BotToken": "", "ChatId": "", "CooldownSec": 30},
         "Cameras": [
@@ -71,6 +115,7 @@ def load_config():
             with open(CONFIG_PATH, "r", encoding="utf-8-sig") as f:
                 cfg = json.load(f)
             if cfg and len(cfg.get("Cameras", [])) == 4:
+                cfg.setdefault("AutoUpdate", True)
                 cfg.setdefault("Telegram", {"BotToken": "", "ChatId": "", "CooldownSec": 30})
                 for c in cfg["Cameras"]:
                     c.setdefault("ContinuousRecord", False)
@@ -210,8 +255,9 @@ class CctvLinuxApp(tk.Tk):
         self.prev_state = {}
         self.busy = False
         self.cards = []
+        self.latest_release = None
 
-        self.title("CCTV & Router Monitor v1.4.0 (Linux) — ระบบตรวจจับคน บันทึก 24 ชม. และดูผ่านมือถือ")
+        self.title(f"CCTV & Router Monitor v{APP_VERSION} (Linux) — ระบบตรวจจับคน บันทึก 24 ชม. และดูผ่านมือถือ")
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         self.compact = sh <= 820
@@ -241,12 +287,13 @@ class CctvLinuxApp(tk.Tk):
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        self.log("เปิดระบบ CCTV & Router Monitor v1.4.0 (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
+        self.log(f"เปิดระบบ CCTV & Router Monitor v{APP_VERSION} (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
         self.after(300, self.refresh_all_async)
         self.after(600, self.start_mobile_server)
         self.after(1200, self.auto_discover_async)
         self.after(1500, self._poll_logs)
         self.after(1800, self._auto_start_continuous)
+        self.after(2600, self._check_update_silent)
         self.after(10000, self._periodic_refresh)
 
     def _copy_to_clipboard(self, text):
@@ -315,7 +362,7 @@ class CctvLinuxApp(tk.Tk):
 
         left = tk.Frame(hdr, bg=COL_WHITE)
         left.pack(side="left", fill="y")
-        tk.Label(left, text="ระบบกล้องวงจรปิดและเราเตอร์ (Linux v1.4.0)", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
+        tk.Label(left, text=f"ระบบกล้องวงจรปิดและเราเตอร์ (Linux v{APP_VERSION})", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
         self.lbl_sub = tk.Label(left, text="กำลังตรวจสอบสถานะ...", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
         self.lbl_sub.pack(anchor="w")
 
@@ -374,6 +421,19 @@ class CctvLinuxApp(tk.Tk):
         shdr = tk.Frame(body, bg=COL_BG)
         shdr.pack(side="bottom", fill="x", pady=(6, 3))
         tk.Label(shdr, text="สถานะการทำงานล่าสุด (เฝ้าระวังอัตโนมัติทุก 10 วินาที • คลุมดำคัดลอกได้)", font=self.f_bold, bg=COL_BG, fg=COL_TEXT).pack(side="left")
+        self.btn_update = tk.Button(
+            shdr,
+            text=f"อัปเดตอัตโนมัติ (v{APP_VERSION})",
+            command=lambda: self.open_update_dialog(auto_countdown=False),
+            bg=COL_GREEN,
+            fg="white",
+            font=self.f_bold,
+            relief="flat",
+            padx=12,
+            pady=3,
+            cursor="hand2",
+        )
+        self.btn_update.pack(side="right")
 
         # 2x2 camera cards (fills remaining center area cleanly)
         grid = tk.Frame(body, bg=COL_BG)
@@ -1164,7 +1224,7 @@ class CctvLinuxApp(tk.Tk):
         tk.Button(bf, text="เปิดพอร์ต Firewall (8088) ให้มือถือสแกนโหลดและเชื่อมต่อได้", command=_open_fw_8088, bg=COL_TEAL, fg="white", font=self.f_bold, relief="flat", padx=14, pady=8, cursor="hand2").pack(side="left")
         tk.Button(bf, text="ปิดหน้าต่าง", command=d.destroy, bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_bold, relief="flat", padx=18, pady=8, cursor="hand2").pack(side="right")
 
-    def _on_close(self):
+    def _stop_all_procs(self):
         procs = []
         for idx in list(self.workers.keys()):
             p = self.workers.get(idx)
@@ -1190,6 +1250,227 @@ class CctvLinuxApp(tk.Tk):
                     p.kill()
                 except Exception:
                     pass
+
+    def _check_update_silent(self):
+        def _bg():
+            rel = fetch_latest_linux_release(timeout=7)
+            if not rel.get("ok"):
+                return
+            self.latest_release = rel
+            if compare_versions(rel["version"], APP_VERSION) > 0:
+                def _ui():
+                    try:
+                        self.btn_update.configure(text=f"มีอัปเดต v{rel['version']}!", bg="#15803D")
+                        self.log(f"พบเวอร์ชันใหม่ v{rel['version']} บน GitHub (ปัจจุบัน v{APP_VERSION}) — กดปุ่ม 'มีอัปเดต' เพื่ออัปเดตได้เลย")
+                        if self.cfg.get("AutoUpdate", True):
+                            self.open_update_dialog(auto_countdown=True, prefetched=rel)
+                    except Exception:
+                        pass
+                self.after(0, _ui)
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def open_update_dialog(self, auto_countdown=False, prefetched=None):
+        d = tk.Toplevel(self)
+        d.title(f"อัปเดตโปรแกรมอัตโนมัติ (Linux v{APP_VERSION})")
+        d.geometry("560x310")
+        d.configure(bg=COL_WHITE)
+        d.transient(self)
+
+        wrap = tk.Frame(d, bg=COL_WHITE, padx=20, pady=16)
+        wrap.pack(fill="both", expand=True)
+
+        tk.Label(wrap, text=f"อัปเดต CCTV & Router Monitor อัตโนมัติ (ปัจจุบัน v{APP_VERSION})", font=self.f_card, bg=COL_WHITE, fg=COL_TEXT, anchor="w").pack(fill="x")
+        lbl_status = tk.Label(wrap, text="กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub Releases...", font=self.f_norm, bg=COL_WHITE, fg=COL_BLUE, anchor="w", justify="left", wraplength=510)
+        lbl_status.pack(fill="x", pady=(8, 6))
+
+        auto_var = tk.BooleanVar(value=bool(self.cfg.get("AutoUpdate", True)))
+
+        def _toggle_auto():
+            self.cfg["AutoUpdate"] = bool(auto_var.get())
+            save_config(self.cfg)
+
+        tk.Checkbutton(
+            wrap,
+            text="อัปเดตอัตโนมัติเมื่อมีเวอร์ชันใหม่ (เก็บ config.json, กล้อง, Telegram และคลิปเดิมครบ)",
+            variable=auto_var,
+            command=_toggle_auto,
+            bg=COL_WHITE,
+            fg=COL_TEXT,
+            activebackground=COL_WHITE,
+            font=self.f_norm,
+            anchor="w",
+        ).pack(fill="x", pady=(4, 10))
+
+        pb = ttk.Progressbar(wrap, mode="determinate", maximum=100)
+        pb.pack(fill="x", pady=(0, 6))
+        lbl_prog = tk.Label(wrap, text="ไม่ต้องโหลดใหม่เอง — ระบบจะอัปเดตไฟล์และเปิดโปรแกรมใหม่ให้อัตโนมัติ", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB, anchor="w", wraplength=510)
+        lbl_prog.pack(fill="x", pady=(0, 12))
+
+        state = {"rel": prefetched or self.latest_release, "busy": False, "closed": False, "countdown": 6}
+
+        bf = tk.Frame(wrap, bg=COL_WHITE)
+        bf.pack(fill="x", side="bottom")
+        btn_now = tk.Button(bf, text="อัปเดตทันที", bg=COL_GREEN, fg="white", font=self.f_bold, relief="flat", padx=16, pady=8, cursor="hand2", state="disabled")
+        btn_now.pack(side="left")
+        btn_recheck = tk.Button(bf, text="ตรวจหาใหม่", bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=12, pady=8, cursor="hand2")
+        btn_recheck.pack(side="left", padx=8)
+        btn_close = tk.Button(bf, text="ปิด / ไว้ทีหลัง", bg=COL_GRAY_BG, fg=COL_TEXT, font=self.f_norm, relief="flat", padx=14, pady=8, cursor="hand2")
+        btn_close.pack(side="right")
+
+        def _cancel_close():
+            state["closed"] = True
+            d.destroy()
+
+        btn_close.configure(command=_cancel_close)
+        d.protocol("WM_DELETE_WINDOW", _cancel_close)
+
+        def _start_install():
+            if state["busy"] or state["closed"]:
+                return
+            state["busy"] = True
+            rel = state["rel"] or {}
+            run_url = rel.get("run_url") or FALLBACK_LIN_RUN_URL
+            target_ver = rel.get("version") or "ล่าสุด"
+            btn_now.configure(state="disabled")
+            btn_recheck.configure(state="disabled")
+            lbl_status.configure(text=f"กำลังดาวน์โหลดชุดอัปเดต Linux v{target_ver}...", fg=COL_BLUE)
+
+            def _dl_worker():
+                tmp_run = "/tmp/cctv-auto-update.run"
+                try:
+                    req = urllib.request.Request(run_url, headers={"User-Agent": f"CCTVMonitorLinux/{APP_VERSION}"})
+                    with urllib.request.urlopen(req, timeout=30) as resp, open(tmp_run, "wb") as out:
+                        total = int(resp.headers.get("Content-Length") or 0)
+                        done = 0
+                        last_ui = 0.0
+                        while True:
+                            if state["closed"]:
+                                return
+                            chunk = resp.read(16384)
+                            if not chunk:
+                                break
+                            out.write(chunk)
+                            done += len(chunk)
+                            now = time.time()
+                            if now - last_ui >= 0.15:
+                                last_ui = now
+                                pct = min(90, int(done * 90 / total)) if total > 0 else 40
+                                msg = f"กำลังดาวน์โหลด {int(done * 100 / total)}% ({done/1048576:.2f} / {total/1048576:.2f} MB)" if total > 0 else f"กำลังดาวน์โหลด {done/1048576:.2f} MB..."
+                                self.after(0, lambda p=pct, m=msg: (pb.configure(value=p), lbl_prog.configure(text=m)))
+
+                    if os.path.getsize(tmp_run) < 100_000:
+                        raise RuntimeError("ไฟล์ดาวน์โหลดไม่สมบูรณ์")
+                    with open(tmp_run, "rb") as fchk:
+                        if not fchk.read(20).startswith(b"#!/usr/bin/env bash"):
+                            raise RuntimeError("รูปแบบไฟล์ตัวติดตั้งไม่ถูกต้อง")
+
+                    self.after(0, lambda: (
+                        pb.configure(value=94),
+                        lbl_status.configure(text="กำลังหยุดกล้องอย่างปลอดภัยและอัปเดตไฟล์โปรแกรม (เก็บ config เดิมครบ)...", fg=COL_BLUE),
+                        lbl_prog.configure(text="รอสักครู่ โปรแกรมจะเปิดเวอร์ชันใหม่ขึ้นมาเองโดยอัตโนมัติ"),
+                    ))
+                    self._stop_all_procs()
+                    save_config(self.cfg)
+
+                    env = os.environ.copy()
+                    env["CCTV_INSTALL_DIR"] = SCRIPT_DIR
+                    env["CCTV_IN_TERM"] = "1"
+                    env["CCTV_NO_PROMPT"] = "1"
+                    res = subprocess.run(
+                        ["bash", tmp_run],
+                        env=env,
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        text=True,
+                        timeout=180,
+                    )
+                    try:
+                        os.remove(tmp_run)
+                    except Exception:
+                        pass
+                    if res.returncode != 0:
+                        tail = (res.stderr or res.stdout or "").strip().splitlines()[-3:]
+                        raise RuntimeError(" | ".join(tail) or f"exit {res.returncode}")
+
+                    def _relaunch():
+                        try:
+                            pb.configure(value=100)
+                            self.log(f"อัปเดตเป็นเวอร์ชัน v{target_ver} สำเร็จแล้ว กำลังเปิดโปรแกรมใหม่...")
+                            start_sh = os.path.join(SCRIPT_DIR, "start.sh")
+                            if os.path.exists(start_sh):
+                                subprocess.Popen(["bash", start_sh], cwd=SCRIPT_DIR, start_new_session=True)
+                            else:
+                                subprocess.Popen([PYTHON_BIN, os.path.join(SCRIPT_DIR, "gui_linux.py")], cwd=SCRIPT_DIR, start_new_session=True)
+                        finally:
+                            d.destroy()
+                            self.destroy()
+
+                    self.after(0, _relaunch)
+                except Exception as ex:
+                    def _err(msg=str(ex)):
+                        state["busy"] = False
+                        if not state["closed"]:
+                            btn_now.configure(state="normal")
+                            btn_recheck.configure(state="normal")
+                            pb.configure(value=0)
+                            lbl_status.configure(text=f"อัปเดตไม่สำเร็จ: {msg}", fg=COL_RED)
+                            lbl_prog.configure(text="กรุณาเช็กอินเทอร์เน็ตแล้วลองกดอัปเดตใหม่อีกครั้ง")
+                    self.after(0, _err)
+
+            threading.Thread(target=_dl_worker, daemon=True).start()
+
+        def _tick_countdown():
+            if state["closed"] or state["busy"] or not auto_var.get():
+                if not state["closed"] and not state["busy"]:
+                    lbl_prog.configure(text="ยกเลิกการนับถอยหลังแล้ว — กดปุ่ม 'อัปเดตทันที' เมื่อพร้อมได้เลย")
+                return
+            state["countdown"] -= 1
+            if state["countdown"] <= 0:
+                _start_install()
+            else:
+                lbl_prog.configure(text=f"โหมดอัปเดตอัตโนมัติเปิดอยู่ — จะเริ่มอัปเดตใน {state['countdown']} วินาที (กด 'ปิด / ไว้ทีหลัง' เพื่อยกเลิก)")
+                d.after(1000, _tick_countdown)
+
+        def _apply_rel(rel, allow_cd):
+            if state["closed"]:
+                return
+            btn_recheck.configure(state="normal")
+            if not rel or not rel.get("ok"):
+                lbl_status.configure(text="ตรวจสอบเวอร์ชันจาก GitHub ไม่สำเร็จ — เช็กอินเทอร์เน็ตแล้วลองกดตรวจหาใหม่", fg=COL_RED)
+                btn_now.configure(text="โหลดเวอร์ชันล่าสุด", state="normal")
+                return
+            self.latest_release = rel
+            state["rel"] = rel
+            if compare_versions(rel["version"], APP_VERSION) > 0:
+                lbl_status.configure(text=f"พบเวอร์ชันใหม่ v{rel['version']}! (ปัจจุบัน v{APP_VERSION})\nกดปุ่มด้านล่างเพื่ออัปเดตอัตโนมัติทันที", fg=COL_GREEN)
+                btn_now.configure(text=f"อัปเดตเป็น v{rel['version']}", bg=COL_GREEN, state="normal")
+                if allow_cd and auto_var.get():
+                    state["countdown"] = 6
+                    lbl_prog.configure(text=f"โหมดอัปเดตอัตโนมัติเปิดอยู่ — จะเริ่มอัปเดตใน {state['countdown']} วินาที (กด 'ปิด / ไว้ทีหลัง' เพื่อยกเลิก)")
+                    d.after(1000, _tick_countdown)
+            else:
+                lbl_status.configure(text=f"โปรแกรมเป็นเวอร์ชันล่าสุดแล้ว (v{APP_VERSION})\nหากต้องการดาวน์โหลดติดตั้งซ้ำทับอีกครั้ง สามารถกดปุ่มด้านล่างได้", fg=COL_GREEN)
+                btn_now.configure(text=f"ติดตั้งทับ v{rel['version']}", bg=COL_BLUE, state="normal")
+
+        def _run_check(allow_cd=False):
+            btn_now.configure(state="disabled")
+            btn_recheck.configure(state="disabled")
+            lbl_status.configure(text="กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub Releases...", fg=COL_BLUE)
+            def _bg():
+                rel = fetch_latest_linux_release(timeout=8)
+                self.after(0, lambda: _apply_rel(rel, allow_cd))
+            threading.Thread(target=_bg, daemon=True).start()
+
+        btn_now.configure(command=_start_install)
+        btn_recheck.configure(command=lambda: _run_check(False))
+
+        if prefetched and prefetched.get("ok"):
+            _apply_rel(prefetched, auto_countdown)
+        else:
+            _run_check(auto_countdown)
+
+    def _on_close(self):
+        self._stop_all_procs()
         save_config(self.cfg)
         self.destroy()
 

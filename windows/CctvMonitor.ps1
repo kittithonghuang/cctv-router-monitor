@@ -1,8 +1,12 @@
 ﻿# CCTV & Router Monitor (รุ่นครบวงจร: อัตโนมัติ + ตรวจจับคน AI + บันทึกวิดีโอ + Telegram + พับเก็บมุมจอ + เลือกที่เก็บไฟล์ + เพิ่มกล้องไม่จำกัด)
 # เปิดใช้งานผ่านไอคอน "CCTV Router Monitor" บนหน้าจอ Windows
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.IO.Compression.FileSystem
 [System.Windows.Forms.Application]::EnableVisualStyles()
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$AppVersion   = '1.5.0'
+$UpdateApiUrl = 'https://api.github.com/repos/kittithonghuang/cctv-router-monitor/releases/latest'
+$FallbackWinZipUrl = 'https://github.com/kittithonghuang/cctv-router-monitor/releases/latest/download/CCTV-Monitor-Windows.zip'
 
 $ScriptDir    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigPath   = Join-Path $ScriptDir 'config.json'
@@ -23,6 +27,8 @@ $script:camData       = New-Object System.Collections.ArrayList
 $script:routerIp      = '192.168.0.1'
 $script:recordDir     = $DefaultRec
 $script:retentionDays = 0
+$script:autoUpdate    = $true
+$script:latestRel     = $null
 $script:tgData        = [pscustomobject]@{ BotToken = ''; ChatId = ''; CooldownSec = 30 }
 $script:workers       = @{}
 $script:mobileProc    = $null
@@ -66,6 +72,7 @@ function Load-Config {
     $def = [pscustomobject]@{
         RouterIp      = '192.168.0.1'
         AutoCheck     = $true
+        AutoUpdate    = $true
         SoundAlert    = $true
         RecordDir     = $DefaultRec
         RetentionDays = 0
@@ -91,6 +98,9 @@ function Load-Config {
                 if ($null -eq $cfg.PSObject.Properties['RetentionDays']) {
                     $cfg | Add-Member -NotePropertyName RetentionDays -NotePropertyValue 0 -Force
                 }
+                if ($null -eq $cfg.PSObject.Properties['AutoUpdate']) {
+                    $cfg | Add-Member -NotePropertyName AutoUpdate -NotePropertyValue $true -Force
+                }
                 return $cfg
             }
         } catch {}
@@ -108,6 +118,7 @@ function Save-Config {
     $cfg = [pscustomobject]@{
         RouterIp      = $script:routerIp
         AutoCheck     = $true
+        AutoUpdate    = [bool]$script:autoUpdate
         SoundAlert    = $chkSound.Checked
         RecordDir     = $script:recordDir
         RetentionDays = $script:retentionDays
@@ -1224,6 +1235,376 @@ function Show-HelpDialog {
     [System.Windows.Forms.MessageBox]::Show('ไม่พบไฟล์ manual.html ในโฟลเดอร์โปรแกรม', 'คู่มือใช้งาน') | Out-Null
 }
 
+# ---------- Auto-Update Engine (GitHub Releases, Zero Config Loss) ----------
+function Compare-SemVer([string]$a, [string]$b) {
+    $pa = ($a -replace '^[vV]', '') -split '[^0-9]+'
+    $pb = ($b -replace '^[vV]', '') -split '[^0-9]+'
+    $n = [Math]::Max($pa.Count, $pb.Count)
+    for ($i = 0; $i -lt $n; $i++) {
+        $va = if ($i -lt $pa.Count -and $pa[$i] -match '^\d+$') { [int]$pa[$i] } else { 0 }
+        $vb = if ($i -lt $pb.Count -and $pb[$i] -match '^\d+$') { [int]$pb[$i] } else { 0 }
+        if ($va -ne $vb) { return [Math]::Sign($va - $vb) }
+    }
+    return 0
+}
+
+function Parse-GitHubReleaseJson([string]$rawJson) {
+    try {
+        $obj = $rawJson | ConvertFrom-Json
+        $tag = [string]$obj.tag_name
+        $ver = ($tag -replace '^[vV]', '').Trim()
+        $zipUrl = ''
+        foreach ($a in @($obj.assets)) {
+            if ([string]$a.name -ieq 'CCTV-Monitor-Windows.zip') {
+                $zipUrl = [string]$a.browser_download_url
+                break
+            }
+        }
+        if (-not $zipUrl) { $zipUrl = $FallbackWinZipUrl }
+        if ($ver) {
+            return [pscustomobject]@{ Ok = $true; Version = $ver; Tag = $tag; ZipUrl = $zipUrl; Notes = [string]$obj.body }
+        }
+    } catch {}
+    return [pscustomobject]@{ Ok = $false; Version = ''; Tag = ''; ZipUrl = ''; Notes = '' }
+}
+
+function Get-LatestReleaseAsync {
+    $wc = New-Object System.Net.WebClient
+    $wc.Encoding = [System.Text.Encoding]::UTF8
+    $wc.Headers.Add('User-Agent', "CCTVMonitorWindows/$AppVersion")
+    $wc.Headers.Add('Accept', 'application/vnd.github+json')
+    $task = $wc.DownloadStringTaskAsync($UpdateApiUrl)
+    return [pscustomobject]@{ Client = $wc; Task = $task }
+}
+
+function Start-SilentUpdateCheck {
+    try {
+        $req = Get-LatestReleaseAsync
+        $tmrU = New-Object System.Windows.Forms.Timer
+        $tmrU.Interval = 250
+        $swU = [Diagnostics.Stopwatch]::StartNew()
+        $tmrU.Add_Tick({
+            if (-not $req.Task.IsCompleted -and $swU.ElapsedMilliseconds -lt 10000) { return }
+            $tmrU.Stop()
+            $tmrU.Dispose()
+            $raw = ''
+            try {
+                if ($req.Task.Status -eq 'RanToCompletion') { $raw = $req.Task.Result }
+            } catch {} finally {
+                try { $req.Client.Dispose() } catch {}
+            }
+            if (-not $raw) { return }
+            $rel = Parse-GitHubReleaseJson $raw
+            if (-not $rel.Ok) { return }
+            $script:latestRel = $rel
+            if ((Compare-SemVer $rel.Version $AppVersion) -gt 0) {
+                Add-Log "พบโปรแกรมเวอร์ชันใหม่ v$($rel.Version) (ปัจจุบัน v$AppVersion) — กดปุ่ม 'อัปเดตอัตโนมัติ' เพื่ออัปเดตได้เลย"
+                if ($btnUpdate -and -not $btnUpdate.IsDisposed) {
+                    $btnUpdate.Text = "อัปเดต v$($rel.Version)!"
+                    $btnUpdate.BackColor = $ColGreen
+                    $btnUpdate.ForeColor = $ColWhite
+                }
+                if ($script:autoUpdate -and -not $script:isExiting -and $form.Visible) {
+                    Show-AutoUpdateDialog $true
+                }
+            }
+        })
+        $tmrU.Start()
+    } catch {}
+}
+
+function Show-AutoUpdateDialog([bool]$autoCountdown = $false) {
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = "อัปเดตโปรแกรมอัตโนมัติ (เวอร์ชันปัจจุบัน v$AppVersion)"
+    $d.Size = New-Object System.Drawing.Size(560, 315)
+    $d.StartPosition = 'CenterParent'
+    $d.FormBorderStyle = 'FixedDialog'
+    $d.MaximizeBox = $false
+    $d.BackColor = $ColWhite
+    $d.Font = $font
+
+    $lblT = New-Object System.Windows.Forms.Label
+    $lblT.Text = "อัปเดต CCTV & Router Monitor อัตโนมัติ (ปัจจุบัน v$AppVersion)"
+    $lblT.Location = '20,16'; $lblT.Size = '510,28'; $lblT.Font = $cardTitle; $lblT.ForeColor = $ColText
+
+    $lblS = New-Object System.Windows.Forms.Label
+    $lblS.Text = 'กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub Releases...'
+    $lblS.Location = '20,50'; $lblS.Size = '510,46'; $lblS.Font = $subFont; $lblS.ForeColor = $ColBlue
+
+    $chkAuto = New-Object System.Windows.Forms.CheckBox
+    $chkAuto.Text = 'อัปเดตอัตโนมัติเมื่อมีเวอร์ชันใหม่ (ค่ากล้อง, รหัสผ่าน, Telegram และคลิปเดิมอยู่ครบ)'
+    $chkAuto.Location = '20,104'; $chkAuto.Size = '515,28'; $chkAuto.Font = $subFont; $chkAuto.Checked = [bool]$script:autoUpdate
+    $chkAuto.Add_CheckedChanged({
+        $script:autoUpdate = [bool]$chkAuto.Checked
+        Save-Config
+    })
+
+    $pb = New-Object System.Windows.Forms.ProgressBar
+    $pb.Location = '20,142'; $pb.Size = '510,22'; $pb.Minimum = 0; $pb.Maximum = 100; $pb.Value = 0
+
+    $lblP = New-Object System.Windows.Forms.Label
+    $lblP.Text = 'ไม่ต้องโหลดใหม่เอง — ระบบจะดาวน์โหลด อัปเดตไฟล์ และเปิดโปรแกรมใหม่ให้อัตโนมัติ'
+    $lblP.Location = '20,170'; $lblP.Size = '510,36'; $lblP.Font = $subFont; $lblP.ForeColor = $ColSub
+
+    $bNow = New-Object System.Windows.Forms.Button
+    $bNow.Text = 'อัปเดตทันที'; $bNow.Location = '20,218'; $bNow.Size = '190,42'; $bNow.FlatStyle = 'Flat'
+    $bNow.FlatAppearance.BorderSize = 0; $bNow.BackColor = $ColGreen; $bNow.ForeColor = $ColWhite; $bNow.Font = $boldFont
+    $bNow.Enabled = $false
+
+    $bRecheck = New-Object System.Windows.Forms.Button
+    $bRecheck.Text = 'ตรวจหาใหม่'; $bRecheck.Location = '220,218'; $bRecheck.Size = '130,42'; $bRecheck.FlatStyle = 'Flat'
+    $bRecheck.BackColor = $ColBtnBg; $bRecheck.ForeColor = $ColText; $bRecheck.FlatAppearance.BorderColor = $ColBorder; $bRecheck.Font = $font
+
+    $bCancel = New-Object System.Windows.Forms.Button
+    $bCancel.Text = 'ปิด / ไว้ทีหลัง'; $bCancel.Location = '380,218'; $bCancel.Size = '150,42'; $bCancel.FlatStyle = 'Flat'
+    $bCancel.BackColor = $ColBtnBg; $bCancel.ForeColor = $ColText; $bCancel.FlatAppearance.BorderColor = $ColBorder; $bCancel.Font = $font
+
+    $state = [pscustomobject]@{ Rel = $script:latestRel; Downloading = $false; Cancelled = $false; Countdown = 6; Timer = $null }
+
+    $doInstall = {
+        if ($state.Downloading) { return }
+        if ($state.Timer) { try { $state.Timer.Stop(); $state.Timer.Dispose() } catch {}; $state.Timer = $null }
+        $zipUrl = if ($state.Rel -and $state.Rel.ZipUrl) { $state.Rel.ZipUrl } else { $FallbackWinZipUrl }
+        $targetVer = if ($state.Rel -and $state.Rel.Version) { $state.Rel.Version } else { 'ล่าสุด' }
+        $state.Downloading = $true
+        $bNow.Enabled = $false; $bRecheck.Enabled = $false
+        $lblS.ForeColor = $ColBlue
+        $lblS.Text = "กำลังดาวน์โหลดเวอร์ชัน v$targetVer จาก GitHub Releases..."
+        $pb.Value = 5
+
+        $tmpZip = Join-Path $env:TEMP 'cctv_win_auto_update.zip'
+        $tmpStage = Join-Path $env:TEMP 'cctv_win_auto_update_stage'
+        try {
+            if (Test-Path $tmpZip) { Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue }
+            if (Test-Path $tmpStage) { Remove-Item $tmpStage -Recurse -Force -ErrorAction SilentlyContinue }
+
+            $hreq = [System.Net.HttpWebRequest]::Create($zipUrl)
+            $hreq.UserAgent = "CCTVMonitorWindows/$AppVersion"
+            $hreq.AllowAutoRedirect = $true
+            $hreq.Timeout = 15000
+            $hreq.ReadWriteTimeout = 20000
+            $respTask = $hreq.GetResponseAsync()
+            while (-not $respTask.IsCompleted) {
+                if ($state.Cancelled -or $d.IsDisposed) { try { $hreq.Abort() } catch {}; break }
+                Pump; Start-Sleep -Milliseconds 40
+            }
+            if ($state.Cancelled -or $d.IsDisposed) { return }
+            if ($respTask.IsFaulted) { throw $respTask.Exception.InnerException }
+            $resp = $respTask.Result
+            $totalBytes = [long]$resp.ContentLength
+            $inStream = $resp.GetResponseStream()
+            $fs = [System.IO.File]::Create($tmpZip)
+            try {
+                $buf = New-Object byte[] 32768
+                $doneBytes = 0L
+                $lastUiTick = [Environment]::TickCount
+                while ($true) {
+                    if ($state.Cancelled -or $d.IsDisposed) { break }
+                    $rt = $inStream.ReadAsync($buf, 0, $buf.Length)
+                    while (-not $rt.IsCompleted) {
+                        if ($state.Cancelled -or $d.IsDisposed) { break }
+                        Pump; Start-Sleep -Milliseconds 20
+                    }
+                    if ($state.Cancelled -or $d.IsDisposed) { break }
+                    if ($rt.IsFaulted) { throw $rt.Exception.InnerException }
+                    $n = $rt.Result
+                    if ($n -le 0) { break }
+                    $fs.Write($buf, 0, $n)
+                    $doneBytes += $n
+                    if (([Environment]::TickCount - $lastUiTick) -ge 120) {
+                        $lastUiTick = [Environment]::TickCount
+                        if ($totalBytes -gt 0) {
+                            $pct = [Math]::Min(90, [int](($doneBytes * 90L) / $totalBytes))
+                            $pb.Value = $pct
+                            $lblP.Text = ('กำลังดาวน์โหลด {0}% ({1:F2} / {2:F2} MB)' -f [int](($doneBytes * 100L) / $totalBytes), ($doneBytes / 1MB), ($totalBytes / 1MB))
+                        } else {
+                            $lblP.Text = ('กำลังดาวน์โหลด {0:F2} MB...' -f ($doneBytes / 1MB))
+                        }
+                        Pump
+                    }
+                }
+            } finally {
+                try { $fs.Dispose() } catch {}
+                try { $inStream.Dispose() } catch {}
+                try { $resp.Dispose() } catch {}
+            }
+            if ($state.Cancelled -or $d.IsDisposed) { return }
+            if (-not (Test-Path $tmpZip) -or (Get-Item $tmpZip).Length -lt 100000) {
+                throw 'ไฟล์ดาวน์โหลดไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง'
+            }
+
+            $pb.Value = 92
+            $lblS.Text = 'กำลังแตกไฟล์และเตรียมติดตั้งทับ (เก็บ config.json และคลิปเดิมครบ 100%)...'
+            $lblP.Text = 'โปรดรอสักครู่ โปรแกรมจะเปิดขึ้นมาใหม่เองโดยอัตโนมัติ'
+            Pump
+
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($tmpZip, $tmpStage)
+            $srcDir = Join-Path $tmpStage 'CCTV-Monitor'
+            if (-not (Test-Path (Join-Path $srcDir 'CctvMonitor.ps1'))) {
+                $foundPs = Get-ChildItem -Path $tmpStage -Filter 'CctvMonitor.ps1' -Recurse | Select-Object -First 1
+                if ($foundPs) { $srcDir = $foundPs.DirectoryName } else { throw 'ไม่พบไฟล์โปรแกรมในชุดอัปเดต' }
+            }
+
+            $pb.Value = 100
+            Add-Log "ดาวน์โหลด v$targetVer สำเร็จ — กำลังปิดโปรแกรมเดิมเพื่ออัปเดตและเปิดเวอร์ชันใหม่อัตโนมัติ..."
+            Pump
+
+            $applyPs = Join-Path $env:TEMP 'cctv_apply_update.ps1'
+            $escSrc = $srcDir.Replace("'", "''")
+            $escDst = $ScriptDir.Replace("'", "''")
+            $escZip = $tmpZip.Replace("'", "''")
+            $escStg = $tmpStage.Replace("'", "''")
+            $helperCode = @"
+`$ErrorActionPreference = 'SilentlyContinue'
+try { Wait-Process -Id $PID -Timeout 6 } catch {}
+Start-Sleep -Milliseconds 700
+`$src = '$escSrc'
+`$dst = '$escDst'
+Get-ChildItem -Path `$src -File | ForEach-Object {
+    if (`$_.Name -ieq 'config.json') { return }
+    Copy-Item -Path `$_.FullName -Destination (Join-Path `$dst `$_.Name) -Force
+}
+Remove-Item -Path '$escZip' -Force -ErrorAction SilentlyContinue
+Remove-Item -Path '$escStg' -Recurse -Force -ErrorAction SilentlyContinue
+`$exe = Join-Path `$dst 'CctvMonitor.exe'
+if (Test-Path `$exe) {
+    Start-Process -FilePath `$exe -WorkingDirectory `$dst
+} else {
+    Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"`$(Join-Path `$dst 'CctvMonitor.ps1')`"" -WorkingDirectory `$dst -WindowStyle Hidden
+}
+"@
+            [System.IO.File]::WriteAllText($applyPs, $helperCode, [System.Text.UTF8Encoding]::new($true))
+
+            $d.Close()
+            Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$applyPs`"" -WindowStyle Hidden
+            Exit-Application $false
+        } catch {
+            $state.Downloading = $false
+            if (-not $d.IsDisposed) {
+                $bNow.Enabled = $true; $bRecheck.Enabled = $true
+                $lblS.ForeColor = $ColRed
+                $lblS.Text = "อัปเดตไม่สำเร็จ: $($_.Exception.Message)"
+                $lblP.Text = 'กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองกดอัปเดตใหม่อีกครั้ง'
+                $pb.Value = 0
+            }
+        }
+    }
+
+    $doCheck = {
+        param([bool]$allowCountdown)
+        $bNow.Enabled = $false; $bRecheck.Enabled = $false
+        $lblS.ForeColor = $ColBlue
+        $lblS.Text = 'กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub Releases...'
+        Pump
+        $req = Get-LatestReleaseAsync
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while (-not $req.Task.IsCompleted -and $sw.ElapsedMilliseconds -lt 10000) {
+            if ($state.Cancelled -or $d.IsDisposed) { break }
+            Pump; Start-Sleep -Milliseconds 40
+        }
+        $raw = ''
+        try { if ($req.Task.Status -eq 'RanToCompletion') { $raw = $req.Task.Result } } catch {}
+        try { $req.Client.Dispose() } catch {}
+        if ($state.Cancelled -or $d.IsDisposed) { return }
+        $bRecheck.Enabled = $true
+        $rel = Parse-GitHubReleaseJson $raw
+        if (-not $rel.Ok) {
+            $lblS.ForeColor = $ColRed
+            $lblS.Text = 'เชื่อมต่อ GitHub ไม่ได้ในขณะนี้ — กรุณาเช็กอินเทอร์เน็ตแล้วกดตรวจหาใหม่'
+            $bNow.Text = 'โหลดเวอร์ชันล่าสุด'
+            $bNow.Enabled = $true
+            return
+        }
+        $script:latestRel = $rel
+        $state.Rel = $rel
+        if ((Compare-SemVer $rel.Version $AppVersion) -gt 0) {
+            $lblS.ForeColor = $ColGreen
+            $lblS.Text = "พบเวอร์ชันใหม่ v$($rel.Version)! (ปัจจุบัน v$AppVersion)`nกด 'อัปเดตทันที' เพื่อดาวน์โหลดและเปิดเวอร์ชันใหม่อัตโนมัติ"
+            $bNow.Text = "อัปเดตเป็น v$($rel.Version)"
+            $bNow.BackColor = $ColGreen
+            $bNow.Enabled = $true
+            if ($allowCountdown -and $script:autoUpdate) {
+                $state.Countdown = 6
+                $lblP.Text = "โหมดอัปเดตอัตโนมัติเปิดอยู่ — จะเริ่มอัปเดตใน $($state.Countdown) วินาที (กด 'ปิด / ไว้ทีหลัง' เพื่อยกเลิก)"
+                $tmrC = New-Object System.Windows.Forms.Timer
+                $tmrC.Interval = 1000
+                $state.Timer = $tmrC
+                $tmrC.Add_Tick({
+                    if ($state.Cancelled -or $d.IsDisposed -or -not $script:autoUpdate) {
+                        try { $tmrC.Stop(); $tmrC.Dispose() } catch {}
+                        $state.Timer = $null
+                        if (-not $d.IsDisposed) { $lblP.Text = 'ยกเลิกการนับถอยหลังแล้ว — กดปุ่มอัปเดตเมื่อพร้อมได้เลย' }
+                        return
+                    }
+                    $state.Countdown--
+                    if ($state.Countdown -le 0) {
+                        try { $tmrC.Stop(); $tmrC.Dispose() } catch {}
+                        $state.Timer = $null
+                        & $doInstall
+                    } else {
+                        $lblP.Text = "โหมดอัปเดตอัตโนมัติเปิดอยู่ — จะเริ่มอัปเดตใน $($state.Countdown) วินาที (กด 'ปิด / ไว้ทีหลัง' เพื่อยกเลิก)"
+                    }
+                })
+                $tmrC.Start()
+            }
+        } else {
+            $lblS.ForeColor = $ColGreen
+            $lblS.Text = "โปรแกรมเป็นเวอร์ชันล่าสุดแล้ว (v$AppVersion)`nหากต้องการดาวน์โหลดติดตั้งซ้ำทับเวอร์ชันล่าสุด กดปุ่มด้านล่างได้"
+            $bNow.Text = "ติดตั้งทับ v$($rel.Version)"
+            $bNow.BackColor = $ColBlue
+            $bNow.Enabled = $true
+        }
+    }
+
+    $bNow.Add_Click({ & $doInstall })
+    $bRecheck.Add_Click({ & $doCheck $false })
+    $bCancel.Add_Click({
+        $state.Cancelled = $true
+        if ($state.Timer) { try { $state.Timer.Stop(); $state.Timer.Dispose() } catch {}; $state.Timer = $null }
+        $d.Close()
+    })
+    $d.Add_FormClosing({
+        $state.Cancelled = $true
+        if ($state.Timer) { try { $state.Timer.Stop(); $state.Timer.Dispose() } catch {}; $state.Timer = $null }
+    })
+    $d.Add_Shown({
+        if ($autoCountdown -and $state.Rel -and (Compare-SemVer $state.Rel.Version $AppVersion) -gt 0) {
+            $bRecheck.Enabled = $true
+            $lblS.ForeColor = $ColGreen
+            $lblS.Text = "พบเวอร์ชันใหม่ v$($state.Rel.Version)! (ปัจจุบัน v$AppVersion)`nกด 'อัปเดตทันที' หรือรอสักครู่เพื่อให้ระบบอัปเดตเองอัตโนมัติ"
+            $bNow.Text = "อัปเดตเป็น v$($state.Rel.Version)"
+            $bNow.BackColor = $ColGreen
+            $bNow.Enabled = $true
+            $state.Countdown = 6
+            $lblP.Text = "โหมดอัปเดตอัตโนมัติเปิดอยู่ — จะเริ่มอัปเดตใน $($state.Countdown) วินาที (กด 'ปิด / ไว้ทีหลัง' เพื่อยกเลิก)"
+            $tmrC = New-Object System.Windows.Forms.Timer
+            $tmrC.Interval = 1000
+            $state.Timer = $tmrC
+            $tmrC.Add_Tick({
+                if ($state.Cancelled -or $d.IsDisposed -or -not $script:autoUpdate) {
+                    try { $tmrC.Stop(); $tmrC.Dispose() } catch {}
+                    $state.Timer = $null
+                    return
+                }
+                $state.Countdown--
+                if ($state.Countdown -le 0) {
+                    try { $tmrC.Stop(); $tmrC.Dispose() } catch {}
+                    $state.Timer = $null
+                    & $doInstall
+                } else {
+                    $lblP.Text = "โหมดอัปเดตอัตโนมัติเปิดอยู่ — จะเริ่มอัปเดตใน $($state.Countdown) วินาที (กด 'ปิด / ไว้ทีหลัง' เพื่อยกเลิก)"
+                }
+            })
+            $tmrC.Start()
+        } else {
+            & $doCheck $autoCountdown
+        }
+    })
+
+    $d.Controls.AddRange(@($lblT, $lblS, $chkAuto, $pb, $lblP, $bNow, $bRecheck, $bCancel))
+    [void]$d.ShowDialog($form)
+}
+
 # ---------- Floating Mini Background Status Pill + Tray ----------
 function Update-BackgroundBadge([bool]$routerOk, [int]$onCams, [int]$totalCams, [int]$aiCnt) {
     $tip = "CCTV ทำงานอยู่: กล้อง $onCams/$totalCams | AI $aiCnt"
@@ -1310,6 +1691,7 @@ $cfg = Load-Config
 $script:routerIp      = [string]$cfg.RouterIp
 $script:recordDir     = [string]$cfg.RecordDir
 $script:retentionDays = [int]$cfg.RetentionDays
+$script:autoUpdate    = [bool]$cfg.AutoUpdate
 $script:tgData        = $cfg.Telegram
 foreach ($c in @($cfg.Cameras)) { [void]$script:camData.Add($c) }
 
@@ -1325,7 +1707,7 @@ $icoPath = Join-Path $ScriptDir 'app.ico'
 if (Test-Path $icoPath) { try { $appIcon = New-Object System.Drawing.Icon($icoPath) } catch {} }
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'CCTV & Router Monitor — ระบบดูและตรวจจับคนอัตโนมัติ (เพิ่มกล้องได้ไม่จำกัด)'
+$form.Text = "CCTV & Router Monitor v$AppVersion — ระบบดูและตรวจจับคนอัตโนมัติ (เพิ่มกล้องได้ไม่จำกัด)"
 if ($appIcon) { $form.Icon = $appIcon }
 $form.Size = New-Object System.Drawing.Size(1080, 780)
 $form.MinimumSize = New-Object System.Drawing.Size(1040, 740)
@@ -1407,6 +1789,7 @@ $miOpen = $trayMenu.Items.Add('เปิดหน้าต่างโปรแ�
 $miMini = $trayMenu.Items.Add('แสดงป้ายสถานะมุมขวาล่าง')
 $miRec  = $trayMenu.Items.Add('เปิดโฟลเดอร์ภาพและวิดีโอที่บันทึก')
 $miScan = $trayMenu.Items.Add('ค้นหากล้องอัตโนมัติ')
+$miUpdate = $trayMenu.Items.Add('ตรวจหาและอัปเดตอัตโนมัติ')
 [void]$trayMenu.Items.Add('-')
 $miExit = $trayMenu.Items.Add('ออกจากโปรแกรมทั้งหมด')
 $miOpen.Add_Click({ Restore-FromTray })
@@ -1421,6 +1804,7 @@ $miMini.Add_Click({
 })
 $miRec.Add_Click({ Start-Process explorer.exe (Get-ActiveRecordDir) })
 $miScan.Add_Click({ Restore-FromTray; Invoke-AutoDiscover })
+$miUpdate.Add_Click({ Restore-FromTray; Show-AutoUpdateDialog $false })
 $miExit.Add_Click({ Exit-Application $false })
 $tray.ContextMenuStrip = $trayMenu
 $miniForm.ContextMenuStrip = $trayMenu
@@ -1498,25 +1882,31 @@ Build-CameraCards
 
 # Large Readable Bottom Status Section
 $lblStatusHdr = New-Object System.Windows.Forms.Label
-$lblStatusHdr.Text = 'สถานะการทำงานล่าสุด (เฝ้าระวังอัตโนมัติ)'
-$lblStatusHdr.Location = '20,570'; $lblStatusHdr.Size = '415,28'; $lblStatusHdr.Font = $boldFont; $lblStatusHdr.ForeColor = $ColText
+$lblStatusHdr.Text = "สถานะการทำงานล่าสุด (v$AppVersion)"
+$lblStatusHdr.Location = '20,570'; $lblStatusHdr.Size = '335,28'; $lblStatusHdr.Font = $boldFont; $lblStatusHdr.ForeColor = $ColText
 $lblStatusHdr.Anchor = 'Bottom,Left'
 $form.Controls.Add($lblStatusHdr)
 
+$btnUpdate = New-Object System.Windows.Forms.Button
+$btnUpdate.Text = 'อัปเดตอัตโนมัติ'; $btnUpdate.Location = '370,565'; $btnUpdate.Size = '148,32'; $btnUpdate.Anchor = 'Bottom,Right'
+$btnUpdate.BackColor = $ColGreen; $btnUpdate.ForeColor = $ColWhite; $btnUpdate.FlatStyle = 'Flat'; $btnUpdate.FlatAppearance.BorderSize = 0; $btnUpdate.Font = $boldFont
+$btnUpdate.Add_Click({ Show-AutoUpdateDialog $false })
+$form.Controls.Add($btnUpdate)
+
 $btnMobile = New-Object System.Windows.Forms.Button
-$btnMobile.Text = 'เปิดดูบนมือถือ'; $btnMobile.Location = '530,565'; $btnMobile.Size = '148,32'; $btnMobile.Anchor = 'Bottom,Right'
+$btnMobile.Text = 'เปิดดูบนมือถือ'; $btnMobile.Location = '526,565'; $btnMobile.Size = '148,32'; $btnMobile.Anchor = 'Bottom,Right'
 $btnMobile.BackColor = $ColTeal; $btnMobile.ForeColor = $ColWhite; $btnMobile.FlatStyle = 'Flat'; $btnMobile.FlatAppearance.BorderSize = 0; $btnMobile.Font = $boldFont
 $btnMobile.Add_Click({ Show-MobileDialog })
 $form.Controls.Add($btnMobile)
 
 $btnHelp = New-Object System.Windows.Forms.Button
-$btnHelp.Text = 'คู่มือใช้งาน'; $btnHelp.Location = '688,565'; $btnHelp.Size = '132,32'; $btnHelp.Anchor = 'Bottom,Right'
+$btnHelp.Text = 'คู่มือใช้งาน'; $btnHelp.Location = '682,565'; $btnHelp.Size = '128,32'; $btnHelp.Anchor = 'Bottom,Right'
 $btnHelp.BackColor = $ColBlue; $btnHelp.ForeColor = $ColWhite; $btnHelp.FlatStyle = 'Flat'; $btnHelp.FlatAppearance.BorderSize = 0; $btnHelp.Font = $boldFont
 $btnHelp.Add_Click({ Show-HelpDialog })
 $form.Controls.Add($btnHelp)
 
 $chkSound = New-Object System.Windows.Forms.CheckBox
-$chkSound.Text = 'เตือนเสียงเมื่อกล้องหลุด'; $chkSound.Location = '832,568'; $chkSound.Size = '212,30'; $chkSound.Anchor = 'Bottom,Right'
+$chkSound.Text = 'เตือนเสียงเมื่อกล้องหลุด'; $chkSound.Location = '820,568'; $chkSound.Size = '224,30'; $chkSound.Anchor = 'Bottom,Right'
 $chkSound.Font = $font; $chkSound.Checked = [bool]$cfg.SoundAlert
 $form.Controls.Add($chkSound)
 
@@ -1558,7 +1948,7 @@ $tmrBoot.Add_Tick({
     $tmrBoot.Dispose()
     $form.TopMost = $true; $form.Activate(); $form.TopMost = $false
     foreach ($a in Get-LocalAdapters) { $script:lastNic[$a.Name] = "$($a.Up)|$($a.IP)" }
-    Add-Log "เปิดระบบโหมดประหยัดทรัพยากรแล้ว — ที่เก็บไฟล์: $(Get-ActiveRecordDir)"
+    Add-Log "เปิดระบบ CCTV & Router Monitor v$AppVersion แล้ว — ที่เก็บไฟล์: $(Get-ActiveRecordDir)"
     Start-MobileServer
     $tmrMonitor.Start()
     $tmrCable.Start()
@@ -1566,6 +1956,7 @@ $tmrBoot.Add_Tick({
     Invoke-RefreshAll $true
     $hasAnyCam = @($script:camData | Where-Object { $_.Ip }).Count -gt 0
     if (-not $hasAnyCam) { Invoke-AutoDiscover }
+    Start-SilentUpdateCheck
 })
 
 $form.Add_FormClosing({

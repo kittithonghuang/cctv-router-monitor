@@ -147,6 +147,66 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <!-- Optional Auto-Update Available Banner (Hidden until newer version detected) -->
+    <LinearLayout
+        android:id="@+id/bannerUpdate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#0D2820"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvBannerUpdate"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="พบเวอร์ชันใหม่พร้อมอัปเดต"
+            android:textColor="#86EFAC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBannerUpdateNow"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginStart="8dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="อัปเดตเลย"
+            android:textColor="#052E16"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            app:backgroundTint="#22C55E"
+            app:cornerRadius="10dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBannerDismiss"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="ไว้ทีหลัง"
+            android:textColor="#CBD5E1"
+            android:textSize="12sp"
+            app:backgroundTint="#1E293B"
+            app:cornerRadius="10dp" />
+    </LinearLayout>
+
     <!-- Main Content Container -->
     <FrameLayout
         android:layout_width="match_parent"
@@ -395,6 +455,134 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
                             android:orientation="vertical" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Auto-Update Card (In-App 1-Tap OTA Update without Re-Scanning QR) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAutoUpdate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    app:cardBackgroundColor="#131C2E"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#22C55E"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="อัปเดตแอปอัตโนมัติ"
+                                android:textColor="#F8FAFC"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvAppVersion"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="#0F172A"
+                                android:paddingStart="10dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="4dp"
+                                android:text="v1.5.0"
+                                android:textColor="#86EFAC"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                android:typeface="monospace" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvUpdateStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:lineSpacingExtra="3dp"
+                            android:text="อัปเดตในแอปได้ทันทีโดยไม่ต้องโหลดใหม่หรือสแกน QR ใหม่ ค่าเซิร์ฟเวอร์เดิมอยู่ครบทั้งหมด"
+                            android:textColor="#94A3B8"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swAutoUpdate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:checked="true"
+                            android:minHeight="48dp"
+                            android:text="อัปเดตอัตโนมัติเมื่อมีเวอร์ชันใหม่"
+                            android:textColor="#E2E8F0"
+                            android:textSize="14sp" />
+
+                        <ProgressBar
+                            android:id="@+id/pbUpdate"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="8dp"
+                            android:layout_marginTop="8dp"
+                            android:max="100"
+                            android:progress="0"
+                            android:progressTint="#22C55E"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvUpdateProgress"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="#38BDF8"
+                            android:textSize="12.5sp"
+                            android:visibility="gone" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnCheckUpdate"
+                                android:layout_width="0dp"
+                                android:layout_height="50dp"
+                                android:layout_weight="1"
+                                android:text="ตรวจหาและอัปเดตตอนนี้"
+                                android:textColor="#052E16"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                app:backgroundTint="#22C55E"
+                                app:cornerRadius="14dp"
+                                app:icon="@drawable/ic_system_update"
+                                app:iconGravity="textStart"
+                                app:iconTint="#052E16" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnForceUpdate"
+                                android:layout_width="wrap_content"
+                                android:layout_height="50dp"
+                                android:layout_marginStart="8dp"
+                                android:text="โหลดซ้ำ"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp"
+                                android:visibility="gone"
+                                app:backgroundTint="#1E293B"
+                                app:cornerRadius="14dp"
+                                app:strokeColor="#334155"
+                                app:strokeWidth="1dp" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

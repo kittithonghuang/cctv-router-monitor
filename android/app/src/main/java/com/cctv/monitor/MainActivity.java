@@ -6,14 +6,17 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -36,6 +39,7 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -53,6 +57,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -66,11 +74,17 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS = "cctv_mobile_prefs";
     private static final String KEY_SAVED_SERVERS = "saved_servers_v1";
+    private static final String GITHUB_LATEST_API = "https://api.github.com/repos/kittithonghuang/cctv-router-monitor/releases/latest";
+    private static final String FALLBACK_APK_URL = "https://github.com/kittithonghuang/cctv-router-monitor/releases/latest/download/CCTV-Monitor-Mobile.apk";
     private static final int PROBE_TIMEOUT_MS = 2600;
 
     private View headerBar;
     private View headerDivider;
     private View bottomNavDivider;
+    private View bannerUpdate;
+    private TextView tvBannerUpdate;
+    private Button btnBannerUpdateNow;
+    private Button btnBannerDismiss;
     private WebView webView;
     private ScrollView panelSettings;
     private ScrollView panelOffline;
@@ -83,21 +97,32 @@ public class MainActivity extends AppCompatActivity {
     private EditText etServerName, etLanIp, etVpnIp, etPort;
     private TextInputLayout tilLanIp, tilVpnIp, tilPort;
     private MaterialSwitch swAutoFailover;
+    private MaterialSwitch swAutoUpdate;
+    private TextView tvAppVersion, tvUpdateStatus, tvUpdateProgress;
+    private ProgressBar pbUpdate;
+    private MaterialButton btnCheckUpdate, btnForceUpdate;
     private LinearLayout llSavedServers;
     private BottomNavigationView bottomNav;
 
     private SharedPreferences prefs;
     private boolean useVpn = false;
     private boolean autoFailover = true;
+    private boolean autoUpdateEnabled = true;
     private String currentTab = "live";
     private String loadedServerUrl = "";
     private boolean serverReachable = false;
     private boolean viewerOpen = false;
     private boolean isFullscreen = false;
     private boolean syncingNavFromJs = false;
+    private boolean updateBannerVisible = false;
+    private boolean updateDownloading = false;
+    private String latestFoundVersion = "";
+    private String latestFoundApkUrl = "";
+    private File pendingInstallApk = null;
     private long lastLatencyMs = -1;
 
     private final ExecutorService ioPool = Executors.newSingleThreadExecutor();
+    private final ExecutorService updatePool = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicInteger connectSeq = new AtomicInteger(0);
 
@@ -219,10 +244,15 @@ public class MainActivity extends AppCompatActivity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         useVpn = prefs.getBoolean("use_vpn", false);
         autoFailover = prefs.getBoolean("auto_failover", true);
+        autoUpdateEnabled = prefs.getBoolean("auto_update", true);
 
         headerBar = findViewById(R.id.headerBar);
         headerDivider = findViewById(R.id.headerDivider);
         bottomNavDivider = findViewById(R.id.bottomNavDivider);
+        bannerUpdate = findViewById(R.id.bannerUpdate);
+        tvBannerUpdate = findViewById(R.id.tvBannerUpdate);
+        btnBannerUpdateNow = findViewById(R.id.btnBannerUpdateNow);
+        btnBannerDismiss = findViewById(R.id.btnBannerDismiss);
         webView = findViewById(R.id.webView);
         panelSettings = findViewById(R.id.panelSettings);
         panelOffline = findViewById(R.id.panelOffline);
@@ -246,6 +276,13 @@ public class MainActivity extends AppCompatActivity {
         tilVpnIp = findViewById(R.id.tilVpnIp);
         tilPort = findViewById(R.id.tilPort);
         swAutoFailover = findViewById(R.id.swAutoFailover);
+        swAutoUpdate = findViewById(R.id.swAutoUpdate);
+        tvAppVersion = findViewById(R.id.tvAppVersion);
+        tvUpdateStatus = findViewById(R.id.tvUpdateStatus);
+        tvUpdateProgress = findViewById(R.id.tvUpdateProgress);
+        pbUpdate = findViewById(R.id.pbUpdate);
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate);
+        btnForceUpdate = findViewById(R.id.btnForceUpdate);
         llSavedServers = findViewById(R.id.llSavedServers);
         Button btnTestConnect = findViewById(R.id.btnTestConnect);
         Button btnSaveConnect = findViewById(R.id.btnSaveConnect);
@@ -281,6 +318,49 @@ public class MainActivity extends AppCompatActivity {
         swAutoFailover.setOnCheckedChangeListener((btn, checked) -> {
             autoFailover = checked;
             prefs.edit().putBoolean("auto_failover", checked).apply();
+        });
+
+        String installedVer = getInstalledVersionName();
+        tvAppVersion.setText("v" + installedVer);
+        swAutoUpdate.setChecked(autoUpdateEnabled);
+        swAutoUpdate.setOnCheckedChangeListener((btn, checked) -> {
+            autoUpdateEnabled = checked;
+            prefs.edit().putBoolean("auto_update", checked).apply();
+            Toast.makeText(this,
+                    checked ? "เปิดโหมดอัปเดตอัตโนมัติเมื่อมีเวอร์ชันใหม่แล้ว"
+                            : "ปิดโหมดอัปเดตอัตโนมัติแล้ว (จะแจ้งเตือนให้คุณกดเลือกเอง)",
+                    Toast.LENGTH_SHORT).show();
+        });
+
+        btnCheckUpdate.setOnClickListener(v -> {
+            if (updateDownloading) return;
+            if (!latestFoundApkUrl.isEmpty() && compareVersions(latestFoundVersion, getInstalledVersionName()) > 0) {
+                startApkDownloadAndInstall(latestFoundApkUrl, latestFoundVersion);
+            } else {
+                checkForAppUpdate(true);
+            }
+        });
+
+        btnForceUpdate.setOnClickListener(v -> {
+            if (updateDownloading) return;
+            String url = latestFoundApkUrl.isEmpty() ? FALLBACK_APK_URL : latestFoundApkUrl;
+            String ver = latestFoundVersion.isEmpty() ? getInstalledVersionName() : latestFoundVersion;
+            startApkDownloadAndInstall(url, ver);
+        });
+
+        btnBannerUpdateNow.setOnClickListener(v -> {
+            if (updateDownloading) return;
+            updateBannerVisible = false;
+            bannerUpdate.setVisibility(View.GONE);
+            bottomNav.setSelectedItemId(R.id.nav_settings);
+            String url = latestFoundApkUrl.isEmpty() ? FALLBACK_APK_URL : latestFoundApkUrl;
+            String ver = latestFoundVersion.isEmpty() ? "ล่าสุด" : latestFoundVersion;
+            startApkDownloadAndInstall(url, ver);
+        });
+
+        btnBannerDismiss.setOnClickListener(v -> {
+            updateBannerVisible = false;
+            bannerUpdate.setVisibility(View.GONE);
         });
 
         configureWebView();
@@ -392,6 +472,12 @@ public class MainActivity extends AppCompatActivity {
 
         updateHeader(ConnectionState.CONNECTING);
         connectAndLoad(true);
+        // Silent background update check 2.5s after launch
+        mainHandler.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                checkForAppUpdate(false);
+            }
+        }, 2500);
     }
 
     private void loadInputsFromPrefs() {
@@ -407,6 +493,9 @@ public class MainActivity extends AppCompatActivity {
         int vis = on ? View.GONE : View.VISIBLE;
         headerBar.setVisibility(vis);
         headerDivider.setVisibility(vis);
+        if (bannerUpdate != null) {
+            bannerUpdate.setVisibility((!on && updateBannerVisible) ? View.VISIBLE : View.GONE);
+        }
         bottomNavDivider.setVisibility(vis);
         bottomNav.setVisibility(vis);
 
@@ -1072,9 +1161,319 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // --- In-App Auto-Update Engine (GitHub Releases + PC Server Fallback) ---
+    private String getInstalledVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pi != null && pi.versionName != null && !pi.versionName.trim().isEmpty()) {
+                return pi.versionName.trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return "1.5.0";
+    }
+
+    private static int compareVersions(String a, String b) {
+        if (a == null) a = "";
+        if (b == null) b = "";
+        String[] pa = a.replaceFirst("^[vV]", "").split("[^0-9]+");
+        String[] pb = b.replaceFirst("^[vV]", "").split("[^0-9]+");
+        int n = Math.max(pa.length, pb.length);
+        for (int i = 0; i < n; i++) {
+            int va = 0;
+            int vb = 0;
+            try { if (i < pa.length && !pa[i].isEmpty()) va = Integer.parseInt(pa[i]); } catch (Exception ignored) {}
+            try { if (i < pb.length && !pb[i].isEmpty()) vb = Integer.parseInt(pb[i]); } catch (Exception ignored) {}
+            if (va != vb) return Integer.compare(va, vb);
+        }
+        return 0;
+    }
+
+    private static final class UpdateInfo {
+        final boolean ok;
+        final String version;
+        final String apkUrl;
+        final String sourceLabel;
+
+        UpdateInfo(boolean ok, String version, String apkUrl, String sourceLabel) {
+            this.ok = ok;
+            this.version = version;
+            this.apkUrl = apkUrl;
+            this.sourceLabel = sourceLabel;
+        }
+    }
+
+    private UpdateInfo fetchLatestReleaseInfo() {
+        // 1. Primary: GitHub Releases Latest API
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(GITHUB_LATEST_API);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(7000);
+            conn.setReadTimeout(9000);
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("User-Agent", "CCTVMonitorAndroid/" + getInstalledVersionName());
+            if (conn.getResponseCode() == 200) {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                }
+                JSONObject obj = new JSONObject(sb.toString());
+                String tag = obj.optString("tag_name", "").replaceFirst("^[vV]", "").trim();
+                String apkUrl = "";
+                JSONArray assets = obj.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject a = assets.getJSONObject(i);
+                        String name = a.optString("name", "");
+                        if (name.toLowerCase().endsWith(".apk")) {
+                            apkUrl = a.optString("browser_download_url", "");
+                            break;
+                        }
+                    }
+                }
+                if (apkUrl.isEmpty()) apkUrl = FALLBACK_APK_URL;
+                if (!tag.isEmpty()) {
+                    return new UpdateInfo(true, tag, apkUrl, "GitHub Releases");
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+
+        // 2. Fallback: Connected Windows/Linux PC Server (/api/health + /download/app.apk)
+        String base = getActiveBaseUrl();
+        try {
+            URL url = new URL(base + "api/health");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
+            if (conn.getResponseCode() == 200) {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                }
+                JSONObject obj = new JSONObject(sb.toString());
+                String ver = obj.optString("version", "").replaceFirst("^[vV]", "").trim();
+                if (!ver.isEmpty()) {
+                    return new UpdateInfo(true, ver, base + "download/app.apk", "เซิร์ฟเวอร์ในบ้าน");
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+
+        return new UpdateInfo(false, "", "", "");
+    }
+
+    private void checkForAppUpdate(boolean userInitiated) {
+        if (updateDownloading) return;
+        final String installed = getInstalledVersionName();
+        if (userInitiated) {
+            btnCheckUpdate.setEnabled(false);
+            btnCheckUpdate.setText("กำลังตรวจสอบเวอร์ชันล่าสุด...");
+            tvUpdateStatus.setTextColor(Color.parseColor("#38BDF8"));
+            tvUpdateStatus.setText("กำลังเช็กเวอร์ชันใหม่จาก GitHub Releases...");
+        }
+
+        updatePool.execute(() -> {
+            UpdateInfo info = fetchLatestReleaseInfo();
+            mainHandler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                btnCheckUpdate.setEnabled(true);
+                if (!info.ok) {
+                    if (userInitiated) {
+                        btnCheckUpdate.setText("ตรวจหาและอัปเดตตอนนี้");
+                        tvUpdateStatus.setTextColor(Color.parseColor("#FCA5A5"));
+                        tvUpdateStatus.setText("ยังตรวจสอบเวอร์ชันล่าสุดไม่ได้ — กรุณาเช็กอินเทอร์เน็ตแล้วลองใหม่");
+                    }
+                    return;
+                }
+
+                latestFoundVersion = info.version;
+                latestFoundApkUrl = info.apkUrl;
+                int cmp = compareVersions(info.version, installed);
+                if (cmp > 0) {
+                    tvUpdateStatus.setTextColor(Color.parseColor("#86EFAC"));
+                    tvUpdateStatus.setText("พบเวอร์ชันใหม่ v" + info.version + " (ปัจจุบัน v" + installed
+                            + ") จาก " + info.sourceLabel + " — แตะปุ่มด้านล่างเพื่ออัปเดตทันที");
+                    btnCheckUpdate.setText("อัปเดตเป็น v" + info.version + " ทันที");
+                    btnForceUpdate.setVisibility(View.GONE);
+
+                    tvBannerUpdate.setText("พบเวอร์ชันใหม่ v" + info.version + " พร้อมอัปเดต");
+                    updateBannerVisible = true;
+                    if (!isFullscreen) {
+                        bannerUpdate.setVisibility(View.VISIBLE);
+                    }
+
+                    if (userInitiated || autoUpdateEnabled) {
+                        Toast.makeText(this, "พบเวอร์ชันใหม่ v" + info.version + " กำลังดาวน์โหลดอัปเดตอัตโนมัติ...", Toast.LENGTH_SHORT).show();
+                        startApkDownloadAndInstall(info.apkUrl, info.version);
+                    }
+                } else {
+                    btnCheckUpdate.setText("ตรวจหาและอัปเดตตอนนี้");
+                    tvUpdateStatus.setTextColor(Color.parseColor("#86EFAC"));
+                    tvUpdateStatus.setText("เป็นเวอร์ชันล่าสุดแล้ว (v" + installed + ") • อัปเดตจาก " + info.sourceLabel);
+                    if (userInitiated) {
+                        btnForceUpdate.setVisibility(View.VISIBLE);
+                        Toast.makeText(this, "แอปเป็นเวอร์ชันล่าสุดแล้ว (v" + installed + ")", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        });
+    }
+
+    private void startApkDownloadAndInstall(String apkUrl, String targetVersion) {
+        if (updateDownloading) return;
+        updateDownloading = true;
+        btnCheckUpdate.setEnabled(false);
+        btnForceUpdate.setEnabled(false);
+        btnCheckUpdate.setText("กำลังดาวน์โหลด v" + targetVersion + "...");
+        pbUpdate.setVisibility(View.VISIBLE);
+        pbUpdate.setIndeterminate(true);
+        tvUpdateProgress.setVisibility(View.VISIBLE);
+        tvUpdateProgress.setTextColor(Color.parseColor("#38BDF8"));
+        tvUpdateProgress.setText("กำลังเชื่อมต่อเพื่อดาวน์โหลดไฟล์ติดตั้ง...");
+
+        updatePool.execute(() -> {
+            File outFile = null;
+            String errMsg = null;
+            try {
+                File dir = new File(getCacheDir(), "updates");
+                if (!dir.exists()) dir.mkdirs();
+                outFile = new File(dir, "CCTV-Monitor-Mobile.apk");
+
+                HttpURLConnection conn = openFollowingRedirects(apkUrl, 6);
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    throw new Exception("HTTP " + code);
+                }
+                long total = conn.getContentLengthLong();
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream fos = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[16384];
+                    long done = 0;
+                    int n;
+                    long lastUi = 0;
+                    while ((n = in.read(buf)) != -1) {
+                        fos.write(buf, 0, n);
+                        done += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastUi >= 150) {
+                            lastUi = now;
+                            final long dCopy = done;
+                            final long tCopy = total;
+                            mainHandler.post(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (tCopy > 0) {
+                                    int pct = (int) Math.min(100, (dCopy * 100L) / tCopy);
+                                    pbUpdate.setIndeterminate(false);
+                                    pbUpdate.setProgress(pct);
+                                    tvUpdateProgress.setText(String.format("กำลังดาวน์โหลด %d%% (%.2f / %.2f MB)",
+                                            pct, dCopy / 1048576.0, tCopy / 1048576.0));
+                                } else {
+                                    tvUpdateProgress.setText(String.format("กำลังดาวน์โหลด %.2f MB...", dCopy / 1048576.0));
+                                }
+                            });
+                        }
+                    }
+                } finally {
+                    conn.disconnect();
+                }
+
+                // Verify downloaded file is a real APK (ZIP header 'PK' & >= 500 KB)
+                if (outFile.length() < 500_000) {
+                    throw new Exception("ไฟล์ดาวน์โหลดไม่สมบูรณ์ (" + outFile.length() + " bytes)");
+                }
+                byte[] magic = new byte[2];
+                try (FileInputStream fis = new FileInputStream(outFile)) {
+                    if (fis.read(magic) != 2 || magic[0] != 'P' || magic[1] != 'K') {
+                        throw new Exception("รูปแบบไฟล์ APK ไม่ถูกต้อง");
+                    }
+                }
+            } catch (Exception ex) {
+                errMsg = ex.getMessage() != null ? ex.getMessage() : "ดาวน์โหลดไม่สำเร็จ";
+            }
+
+            final File readyApk = outFile;
+            final String finalErr = errMsg;
+            mainHandler.post(() -> {
+                updateDownloading = false;
+                if (isFinishing() || isDestroyed()) return;
+                btnCheckUpdate.setEnabled(true);
+                btnForceUpdate.setEnabled(true);
+                if (finalErr != null || readyApk == null || !readyApk.exists()) {
+                    pbUpdate.setVisibility(View.GONE);
+                    btnCheckUpdate.setText("ตรวจหาและอัปเดตตอนนี้");
+                    tvUpdateProgress.setTextColor(Color.parseColor("#FCA5A5"));
+                    tvUpdateProgress.setText("ดาวน์โหลดไม่สำเร็จ: " + (finalErr == null ? "กรุณาลองใหม่" : finalErr));
+                    return;
+                }
+                pbUpdate.setIndeterminate(false);
+                pbUpdate.setProgress(100);
+                tvUpdateProgress.setTextColor(Color.parseColor("#86EFAC"));
+                tvUpdateProgress.setText("ดาวน์โหลดสำเร็จแล้ว — กำลังเปิดหน้าต่างติดตั้งอัปเดต...");
+                btnCheckUpdate.setText("ติดตั้งเวอร์ชัน v" + targetVersion + " เลย");
+                launchApkInstaller(readyApk);
+            });
+        });
+    }
+
+    private HttpURLConnection openFollowingRedirects(String urlStr, int maxHops) throws Exception {
+        String current = urlStr;
+        for (int i = 0; i < maxHops; i++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(20000);
+            c.setRequestProperty("User-Agent", "CCTVMonitorAndroid/" + getInstalledVersionName());
+            int code = c.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null || loc.isEmpty()) throw new Exception("Redirect ไม่มีปลายทาง");
+                current = new URL(new URL(current), loc).toString();
+                continue;
+            }
+            return c;
+        }
+        throw new Exception("Redirect เกินจำนวนที่กำหนด");
+    }
+
+    private void launchApkInstaller(File apkFile) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                pendingInstallApk = apkFile;
+                Toast.makeText(this, "กรุณาเปิดอนุญาต 'ติดตั้งแอปจากแหล่งนี้' 1 ครั้ง แล้วระบบจะติดตั้งต่อให้อัตโนมัติ", Toast.LENGTH_LONG).show();
+                Intent perm = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(perm);
+                return;
+            }
+            Uri apkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception ex) {
+            Toast.makeText(this, "เปิดหน้าติดตั้งไม่สำเร็จ: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (pendingInstallApk != null && pendingInstallApk.exists()) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls()) {
+                File f = pendingInstallApk;
+                pendingInstallApk = null;
+                launchApkInstaller(f);
+            }
+        }
         if (webView != null) {
             webView.onResume();
             if (serverReachable && ("live".equals(currentTab) || "recs".equals(currentTab))) {
@@ -1087,6 +1486,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         connectSeq.incrementAndGet();
         ioPool.shutdownNow();
+        updatePool.shutdownNow();
         if (webView != null) {
             webView.loadUrl("about:blank");
             webView.stopLoading();
