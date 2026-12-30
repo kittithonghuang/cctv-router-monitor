@@ -25,7 +25,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stime
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
 _status_cache = {"ts": 0.0, "data": None}
@@ -674,6 +674,36 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     display: grid; grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
     gap: 10px; margin-top: 14px;
   }
+  .rec-meta { padding: 10px 11px; display: flex; flex-direction: column; gap: 4px; }
+  .rec-meta-cam {
+    display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
+    padding: 3px 8px; border-radius: 999px;
+    background: var(--blue-soft); color: var(--sky);
+    font-size: 11.5px; font-weight: 700; line-height: 1.4;
+  }
+  html[data-theme="light"] .rec-meta-cam { color: #1D4ED8; }
+  .rec-meta-time {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; font-weight: 800; color: var(--ink); line-height: 1.45;
+  }
+  .rec-meta-date { font-size: 12px; color: var(--sub); font-weight: 600; line-height: 1.45; }
+  .alert-subtabs {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 12px;
+  }
+  .alert-subtab {
+    min-height: 44px; padding: 8px 6px; border-radius: 11px;
+    border: 1px solid var(--line-strong); background: var(--card-elev); color: var(--sub);
+    font-size: 12.5px; font-weight: 700; line-height: 1.35; text-align: center;
+  }
+  .alert-subtab.active {
+    background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+  }
+  .alert-subtab.active-red {
+    background: #DC2626; color: #FFFFFF; border-color: #EF4444;
+  }
+  .rec-filters {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;
+  }
   .rec-tile {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -844,11 +874,11 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   <div class="seg-switch" role="tablist" aria-label="รูปแบบการดูย้อนหลัง">
     <button type="button" class="seg-btn active" id="btnModeTimeline" role="tab" aria-selected="true" onclick="setRecViewMode('timeline')">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      <span>ไทม์ไลน์ 24 ชม.</span>
+      <span>บันทึก 24 ชม. (รวมคลิป)</span>
     </button>
     <button type="button" class="seg-btn" id="btnModeList" role="tab" aria-selected="false" onclick="setRecViewMode('list')">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
-      <span>รายการไฟล์ทั้งหมด</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>แจ้งเตือนตรวจพบคน</span>
     </button>
   </div>
 
@@ -935,22 +965,26 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- All Files Grid View -->
+  <!-- Person Detection Alerts (Separated Video vs Photo inside Alert Category) -->
   <div class="rec-card" id="panelRecList" style="display:none">
     <div class="rec-head">
       <div style="min-width:0">
-        <div class="rec-title">ภาพและคลิปที่บันทึกไว้</div>
-        <div class="rec-path" id="recPath"></div>
+        <div class="rec-title">แจ้งเตือนตรวจพบคน (แยกคลิปและภาพถ่าย)</div>
+        <div class="rec-path" id="recPath">ระบุชื่อกล้อง วันที่ และช่วงเวลาที่ตรวจพบครบทุกรายการ</div>
       </div>
-      <button type="button" class="icon-btn" onclick="loadRecs()" aria-label="อัปเดตรายการคลิป">
+      <button type="button" class="icon-btn" onclick="loadRecs()" aria-label="อัปเดตรายการแจ้งเตือน">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         <span>อัปเดต</span>
       </button>
     </div>
-    <div class="filter-bar" role="group" aria-label="กรองประเภทไฟล์บันทึก">
-      <button type="button" class="chip active" data-cat="all" onclick="setRecFilter('all', this)">ทั้งหมด</button>
-      <button type="button" class="chip" data-cat="alert" onclick="setRecFilter('alert', this)">แจ้งเตือนตรวจพบคน</button>
-      <button type="button" class="chip" data-cat="continuous" onclick="setRecFilter('continuous', this)">บันทึก 24 ชม.</button>
+    <div class="rec-filters">
+      <select class="tl-select" id="recDateFilter" aria-label="กรองตามวันที่" onchange="renderRecs()"></select>
+      <select class="tl-select" id="recCamFilter" aria-label="กรองตามกล้อง" onchange="renderRecs()"></select>
+    </div>
+    <div class="alert-subtabs" role="tablist" aria-label="แยกประเภทคลิปวิดีโอและภาพถ่ายแจ้งเตือนตรวจพบคน">
+      <button type="button" class="alert-subtab active-red" id="tabAlertVid" onclick="setRecFilter('alert_video', this)">คลิปพบคน (<span id="cntAlertVid">0</span>)</button>
+      <button type="button" class="alert-subtab" id="tabAlertPhoto" onclick="setRecFilter('alert_photo', this)">ภาพถ่ายพบคน (<span id="cntAlertPhoto">0</span>)</button>
+      <button type="button" class="alert-subtab" id="tabContFiles" onclick="setRecFilter('continuous', this)">ไฟล์ 24 ชม. (<span id="cntContFiles">0</span>)</button>
     </div>
     <div class="rec-grid" id="recList">กำลังโหลดรายการ...</div>
   </div>
@@ -1073,7 +1107,7 @@ function toast(msg) {
 let activeTab = 'Cams';
 let recViewMode = 'timeline';
 let allRecFiles = [];
-let recFilter = 'all';
+let recFilter = 'alert_video';
 
 function showTab(name) {
   activeTab = name;
@@ -1110,7 +1144,12 @@ function setRecViewMode(mode) {
 
 function setRecFilter(cat, btn) {
   recFilter = cat;
-  document.querySelectorAll('.filter-bar .chip').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('.alert-subtab').forEach(b => {
+    b.classList.remove('active', 'active-red');
+  });
+  if (btn) {
+    btn.classList.add(cat.startsWith('alert_') ? 'active-red' : 'active');
+  }
   renderRecs();
 }
 
@@ -1409,37 +1448,79 @@ async function loadRecs() {
   try {
     const r = await fetch('/api/recordings');
     const d = await r.json();
-    document.getElementById('recPath').textContent = d.dir || '';
     allRecFiles = d.files || [];
+
+    const dSel = document.getElementById('recDateFilter');
+    const cSel = document.getElementById('recCamFilter');
+    const prevD = dSel ? dSel.value : '';
+    const prevC = cSel ? cSel.value : '';
+    if (dSel) {
+      const dates = d.dates || [];
+      dSel.innerHTML = '<option value="">ทุกวันที่</option>' +
+        dates.map(dt => `<option value="${dt.iso}" ${dt.iso === prevD ? 'selected' : ''}>วันที่ ${dt.th}</option>`).join('');
+    }
+    if (cSel) {
+      const cams = d.cameras || [];
+      cSel.innerHTML = '<option value="">ทุกกล้อง</option>' +
+        cams.map(c => `<option value="${c.idx}" ${String(c.idx) === prevC ? 'selected' : ''}>${c.name}</option>`).join('');
+    }
     renderRecs();
   } catch (e) {
-    document.getElementById('recList').innerHTML = '<div style="grid-column:1/-1;color:var(--sub);padding:16px 0">โหลดรายการคลิปไม่สำเร็จ แตะปุ่มอัปเดตอีกครั้งครับ</div>';
+    document.getElementById('recList').innerHTML = '<div style="grid-column:1/-1;color:var(--sub);padding:16px 0">โหลดรายการไม่สำเร็จ แตะปุ่มอัปเดตอีกครั้งครับ</div>';
   }
 }
 
 function renderRecs() {
-  const list = allRecFiles.filter(f => recFilter === 'all' || f.category === recFilter);
+  const fDate = (document.getElementById('recDateFilter')?.value || '').trim();
+  const fCam = (document.getElementById('recCamFilter')?.value || '').trim();
+  const scoped = allRecFiles.filter(f => {
+    if (fDate && f.date_iso !== fDate) return false;
+    if (fCam !== '' && String(f.cam) !== fCam) return false;
+    return true;
+  });
+
+  const cVid = scoped.filter(f => f.category === 'alert' && f.is_video).length;
+  const cImg = scoped.filter(f => f.category === 'alert' && !f.is_video).length;
+  const cCont = scoped.filter(f => f.category === 'continuous').length;
+  const elV = document.getElementById('cntAlertVid');
+  const elI = document.getElementById('cntAlertPhoto');
+  const elC = document.getElementById('cntContFiles');
+  if (elV) elV.textContent = String(cVid);
+  if (elI) elI.textContent = String(cImg);
+  if (elC) elC.textContent = String(cCont);
+
+  const list = scoped.filter(f => {
+    if (recFilter === 'alert_video') return f.category === 'alert' && f.is_video;
+    if (recFilter === 'alert_photo') return f.category === 'alert' && !f.is_video;
+    if (recFilter === 'continuous') return f.category === 'continuous';
+    return true;
+  });
+
   const el = document.getElementById('recList');
   if (!list.length) {
-    el.innerHTML = '<div style="grid-column:1/-1;color:var(--sub);padding:18px 4px;text-align:center">ยังไม่มีไฟล์ภาพหรือคลิปในหมวดหมู่นี้</div>';
+    const emptyTxt = recFilter === 'alert_video'
+      ? 'ยังไม่มีคลิปวิดีโอแจ้งเตือนตรวจพบคนในช่วงที่เลือก'
+      : (recFilter === 'alert_photo' ? 'ยังไม่มีภาพถ่ายแจ้งเตือนตรวจพบคนในช่วงที่เลือก' : 'ยังไม่มีไฟล์บันทึก 24 ชม. ในช่วงที่เลือก');
+    el.innerHTML = `<div style="grid-column:1/-1;color:var(--sub);padding:20px 6px;text-align:center">${emptyTxt}</div>`;
     return;
   }
-  const svgVid = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
+  const svgVid = `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
   el.innerHTML = list.map(f => {
     const badgeCls = f.category === 'alert' ? 'alert' : (f.category === 'continuous' ? 'cont' : '');
     const badgeTxt = f.category === 'alert'
-      ? (f.is_video ? 'แจ้งเตือน • คลิป' : 'แจ้งเตือน • ภาพ')
-      : (f.category === 'continuous' ? 'บันทึก 24 ชม.' : (f.is_video ? 'วิดีโอ' : 'รูปภาพ'));
-    const safeName = (f.name || '').replace(/'/g, '');
+      ? (f.is_video ? 'คลิปพบคน' : 'ภาพถ่ายพบคน')
+      : 'บันทึก 24 ชม.';
+    const safeTitle = `${f.cam_name || 'กล้อง'} • ${f.date_th || ''} ${f.time_range || ''}`.replace(/'/g, '');
     const sizeTxt = f.size_kb >= 1024 ? ((f.size_kb / 1024).toFixed(1) + ' MB') : (f.size_kb + ' KB');
-    return `<div class="rec-tile" role="button" tabindex="0" onclick="openMedia('${f.url}','${safeName}',${f.is_video})">
+    return `<div class="rec-tile" role="button" tabindex="0" onclick="openMedia('${f.url}','${safeTitle}',${f.is_video})">
       <div class="rec-thumb">
-        ${f.is_video ? svgVid : `<img src="${f.url}" loading="lazy" alt="${safeName}">`}
+        ${f.is_video ? svgVid : `<img src="${f.url}" loading="lazy" alt="${safeTitle}">`}
         <span class="rec-type ${badgeCls}">${badgeTxt}</span>
       </div>
       <div class="rec-meta">
-        <b title="${safeName}">${safeName}</b>
-        <span>${f.date} • ${sizeTxt}</span>
+        <span class="rec-meta-cam">${f.cam_name || ('กล้อง ' + ((f.cam || 0) + 1))}</span>
+        <div class="rec-meta-time">${f.time_range || f.date}</div>
+        <div class="rec-meta-date">วันที่ ${f.date_th || ''} • ${sizeTxt}</div>
       </div>
     </div>`;
   }).join('');
@@ -1835,8 +1916,25 @@ function skipSeconds(delta) {
     return Math.floor(ratio * 86400);
   }
 
-  // Smooth touch/mouse drag on the green scrubber knob
+  // Real-time throttled video preview seek while dragging the bottom scrubber bar
   let scrubSec = 0;
+  let lastLivePreviewMs = 0;
+  function scrubLivePreview(sec) {
+    const idx = findSegmentAt(sec);
+    if (idx < 0) return;
+    const now = Date.now();
+    if (now - lastLivePreviewMs < 140) return;
+    lastLivePreviewMs = now;
+    const seg = tlVideos[idx];
+    const offset = Math.max(0, sec - seg.start_sec);
+    if (tlCurrentIdx === idx && v.dataset.url === seg.url && v.readyState >= 1) {
+      const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : Math.max(1, seg.end_sec - seg.start_sec);
+      try { v.currentTime = Math.min(offset, Math.max(0, dur - 0.25)); } catch (e) {}
+    } else {
+      playTimelineSegment(idx, offset, false);
+    }
+  }
+
   knob.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     e.preventDefault();
@@ -1855,6 +1953,7 @@ function skipSeconds(delta) {
     tip.classList.toggle('empty', !hasClip);
     document.getElementById('tlClock').textContent = fmtSec(scrubSec);
     document.getElementById('tlOverlayClock').textContent = fmtSec(scrubSec);
+    if (hasClip) scrubLivePreview(scrubSec);
   });
   function finishScrub() {
     if (!tlScrubbing) return;
@@ -2153,7 +2252,11 @@ class MobileHandler(BaseHTTPRequestHandler):
         if path == "/api/recordings":
             cfg = load_cfg()
             rec_root = get_rec_root(cfg)
+            cams_cfg = cfg.get("Cameras", [])
+            cam_names = {i: (c.get("Name") or f"กล้อง {i + 1}") for i, c in enumerate(cams_cfg)}
             items = []
+            dates_map = {}
+            cams_seen = {}
             for dp, _, fns in os.walk(rec_root):
                 for fn in fns:
                     if not fn.lower().endswith((".jpg", ".jpeg", ".png", ".mp4")):
@@ -2166,24 +2269,41 @@ class MobileHandler(BaseHTTPRequestHandler):
                         continue
                     if st.st_size < 128:
                         continue
-                    if "บันทึกตลอดเวลา" in rel or "continuous" in rel.lower():
-                        cat = "continuous"
-                    elif "แจ้งเตือน" in rel or "alert" in rel.lower() or "person" in fn.lower():
-                        cat = "alert"
+                    ent = parse_recording_meta(fp, rel, st)
+                    cam_idx = ent["cam"]
+                    cam_label = cam_names.get(cam_idx, f"กล้อง {cam_idx + 1}")
+                    cams_seen[cam_idx] = cam_label
+                    date_iso = ent["date"]
+                    try:
+                        y, m_s, d_s = date_iso.split("-")
+                        date_th = f"{d_s}/{m_s}/{y}"
+                    except Exception:
+                        date_th = datetime.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y")
+                    dates_map[date_iso] = date_th
+                    if ent["is_video"] and ent["end_sec"] > ent["start_sec"]:
+                        time_range = f"{ent['start_str']} – {ent['end_str']}"
                     else:
-                        cat = "other"
+                        time_range = f"เวลา {ent['start_str']}"
                     items.append({
                         "name": fn,
                         "rel": rel,
-                        "category": cat,
-                        "url": "/media/" + urllib.parse.quote(rel),
-                        "is_video": fn.lower().endswith(".mp4"),
+                        "category": ent["category"],
+                        "media_type": "video" if ent["is_video"] else "photo",
+                        "cam": cam_idx,
+                        "cam_name": cam_label,
+                        "date_iso": date_iso,
+                        "date_th": date_th,
+                        "time_range": time_range,
+                        "url": ent["url"],
+                        "is_video": ent["is_video"],
                         "mtime": st.st_mtime,
-                        "date": datetime.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M:%S"),
-                        "size_kb": max(1, int(st.st_size / 1024)),
+                        "date": f"{date_th} {ent['start_str']}",
+                        "size_kb": ent["size_kb"],
                     })
             items.sort(key=lambda x: x["mtime"], reverse=True)
-            self._send_json({"dir": rec_root, "files": items[:120]})
+            dates_list = [{"iso": k, "th": dates_map[k]} for k in sorted(dates_map.keys(), reverse=True)]
+            cams_list = [{"idx": k, "name": cams_seen[k]} for k in sorted(cams_seen.keys())]
+            self._send_json({"dir": rec_root, "dates": dates_list, "cameras": cams_list, "files": items[:180]})
             return
 
         if path.startswith("/media/"):

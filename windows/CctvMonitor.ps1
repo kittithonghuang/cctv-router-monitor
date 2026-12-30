@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.IO.Compressi
 [System.Windows.Forms.Application]::EnableVisualStyles()
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$AppVersion   = '1.5.1'
+$AppVersion   = '1.6.0'
 $UpdateApiUrl = 'https://api.github.com/repos/kittithonghuang/cctv-router-monitor/releases/latest'
 $FallbackWinZipUrl = 'https://github.com/kittithonghuang/cctv-router-monitor/releases/latest/download/CCTV-Monitor-Windows.zip'
 

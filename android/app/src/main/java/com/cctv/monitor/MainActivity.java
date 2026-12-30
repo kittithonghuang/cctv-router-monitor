@@ -68,6 +68,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -109,8 +111,9 @@ public class MainActivity extends AppCompatActivity {
     private MaterialSwitch swAutoFailover;
     private MaterialSwitch swAutoUpdate;
     private MaterialSwitch swDarkMode;
-    private MaterialCardView cardSavedServers, cardAutoUpdate, cardTheme, cardQr, cardManual, cardOffline;
-    private TextView tvAppVersion, tvUpdateStatus, tvUpdateProgress;
+    private MaterialCardView cardSavedServers, cardAutoUpdate, cardVpn, cardTheme, cardQr, cardManual, cardOffline;
+    private View boxCurVer, boxLatestVer;
+    private TextView tvAppVersion, tvInstalledVerBox, tvLatestVerBox, tvUpdateStatus, tvUpdateProgress;
     private ProgressBar pbUpdate;
     private MaterialButton btnCheckUpdate, btnForceUpdate;
     private LinearLayout llSavedServers;
@@ -138,8 +141,22 @@ public class MainActivity extends AppCompatActivity {
 
     private final ExecutorService ioPool = Executors.newSingleThreadExecutor();
     private final ExecutorService updatePool = Executors.newSingleThreadExecutor();
+    private final ExecutorService serverProbePool = Executors.newFixedThreadPool(4);
+    private final Map<String, ServerLiveState> serverHealthMap = new ConcurrentHashMap<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicInteger connectSeq = new AtomicInteger(0);
+
+    private static final class ServerLiveState {
+        final boolean checked;
+        final boolean online;
+        final long latencyMs;
+
+        ServerLiveState(boolean checked, boolean online, long latencyMs) {
+            this.checked = checked;
+            this.online = online;
+            this.latencyMs = latencyMs;
+        }
+    }
 
     private static final class ServerProfile {
         String name;
@@ -308,6 +325,8 @@ public class MainActivity extends AppCompatActivity {
         Button btnRetryOffline = findViewById(R.id.btnRetryOffline);
         Button btnSwitchOffline = findViewById(R.id.btnSwitchOffline);
         Button btnScanOffline = findViewById(R.id.btnScanOffline);
+        Button btnVpnOffline = findViewById(R.id.btnVpnOffline);
+        Button btnRefreshServers = findViewById(R.id.btnRefreshServers);
         etServerName = findViewById(R.id.etServerName);
         etLanIp = findViewById(R.id.etLanIp);
         etVpnIp = findViewById(R.id.etVpnIp);
@@ -320,11 +339,16 @@ public class MainActivity extends AppCompatActivity {
         swDarkMode = findViewById(R.id.swDarkMode);
         cardSavedServers = findViewById(R.id.cardSavedServers);
         cardAutoUpdate = findViewById(R.id.cardAutoUpdate);
+        cardVpn = findViewById(R.id.cardVpn);
         cardTheme = findViewById(R.id.cardTheme);
         cardQr = findViewById(R.id.cardQr);
         cardManual = findViewById(R.id.cardManual);
         cardOffline = findViewById(R.id.cardOffline);
+        boxCurVer = findViewById(R.id.boxCurVer);
+        boxLatestVer = findViewById(R.id.boxLatestVer);
         tvAppVersion = findViewById(R.id.tvAppVersion);
+        tvInstalledVerBox = findViewById(R.id.tvInstalledVerBox);
+        tvLatestVerBox = findViewById(R.id.tvLatestVerBox);
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus);
         tvUpdateProgress = findViewById(R.id.tvUpdateProgress);
         pbUpdate = findViewById(R.id.pbUpdate);
@@ -368,7 +392,10 @@ public class MainActivity extends AppCompatActivity {
         });
 
         String installedVer = getInstalledVersionName();
+        tvHeaderTitle.setText("CCTV บ้าน v" + installedVer);
         tvAppVersion.setText("v" + installedVer);
+        if (tvInstalledVerBox != null) tvInstalledVerBox.setText("v" + installedVer);
+        if (tvLatestVerBox != null) tvLatestVerBox.setText("กำลังเช็ก...");
         swDarkMode.setChecked(darkMode);
         swDarkMode.setOnCheckedChangeListener((btn, checked) -> {
             if (syncingThemeSwitch) return;
@@ -456,14 +483,11 @@ public class MainActivity extends AppCompatActivity {
             bottomNav.setSelectedItemId(R.id.nav_live);
         });
 
-        btnOpenTailscale.setOnClickListener(v -> {
-            Intent launch = getPackageManager().getLaunchIntentForPackage("com.tailscale.ipn");
-            if (launch != null) {
-                startActivity(launch);
-            } else {
-                startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://play.google.com/store/apps/details?id=com.tailscale.ipn")));
-            }
+        btnOpenTailscale.setOnClickListener(v -> openTailscaleVpnApp());
+        if (btnVpnOffline != null) btnVpnOffline.setOnClickListener(v -> openTailscaleVpnApp());
+        if (btnRefreshServers != null) btnRefreshServers.setOnClickListener(v -> {
+            Toast.makeText(this, "กำลังเช็กสถานะเซิร์ฟเวอร์ทุกเครื่อง...", Toast.LENGTH_SHORT).show();
+            probeAllSavedServersAsync();
         });
 
         btnOpenTelegram.setOnClickListener(v -> openTelegramApp(cachedTelegramUrl));
@@ -489,6 +513,7 @@ public class MainActivity extends AppCompatActivity {
                 currentTab = "settings";
                 updateQuickServerBarVisibility();
                 renderSavedServers();
+                probeAllSavedServersAsync();
                 webView.setVisibility(View.GONE);
                 panelOffline.setVisibility(View.GONE);
                 panelSettings.setVisibility(View.VISIBLE);
@@ -527,12 +552,13 @@ public class MainActivity extends AppCompatActivity {
 
         updateHeader(ConnectionState.CONNECTING);
         connectAndLoad(true);
-        // Silent background update check 2.5s after launch
+        probeAllSavedServersAsync();
+        // Silent background update check 2s after launch
         mainHandler.postDelayed(() -> {
             if (!isFinishing() && !isDestroyed()) {
                 checkForAppUpdate(false);
             }
-        }, 2500);
+        }, 2000);
     }
 
     private void loadInputsFromPrefs() {
@@ -591,10 +617,15 @@ public class MainActivity extends AppCompatActivity {
 
         if (cardSavedServers != null) cardSavedServers.setCardBackgroundColor(bgCardBlue);
         if (cardAutoUpdate != null) cardAutoUpdate.setCardBackgroundColor(bgCardGreen);
+        if (cardVpn != null) cardVpn.setCardBackgroundColor(bgCardBlue);
         if (cardTheme != null) { cardTheme.setCardBackgroundColor(bgCard); cardTheme.setStrokeColor(strokeDef); }
         if (cardQr != null) { cardQr.setCardBackgroundColor(bgCard); cardQr.setStrokeColor(strokeDef); }
         if (cardManual != null) { cardManual.setCardBackgroundColor(bgCard); cardManual.setStrokeColor(strokeDef); }
         if (cardOffline != null) { cardOffline.setCardBackgroundColor(bgCard); cardOffline.setStrokeColor(strokeDef); }
+        int verBoxBg = Color.parseColor(dark ? "#0B1120" : "#FFFFFF");
+        if (boxCurVer != null) boxCurVer.setBackgroundColor(verBoxBg);
+        if (boxLatestVer != null) boxLatestVer.setBackgroundColor(verBoxBg);
+        if (tvInstalledVerBox != null) tvInstalledVerBox.setTextColor(inkPrimary);
 
         // Retint text labels, switches & inputs inside Settings and Offline panels cleanly
         int inputBg = Color.parseColor(dark ? "#0B1120" : "#F8FAFC");
@@ -627,10 +658,14 @@ public class MainActivity extends AppCompatActivity {
     private void rethemeTextTree(View v, boolean dark, int inkPrimary, int inkSub) {
         if (v == null) return;
         if (v instanceof MaterialButton || v instanceof EditText) return;
-        if (v == tvServerCount || v == tvAppVersion || v == tvUpdateStatus || v == tvUpdateProgress || v == tvTestResult || v == tvOfflineUrl) {
+        if (v == tvServerCount || v == tvAppVersion || v == tvInstalledVerBox || v == tvLatestVerBox
+                || v == tvUpdateStatus || v == tvUpdateProgress || v == tvTestResult || v == tvOfflineUrl) {
             if (v == tvAppVersion) {
                 v.setBackgroundColor(Color.parseColor(dark ? "#0F172A" : "#DCFCE7"));
                 ((TextView) v).setTextColor(Color.parseColor(dark ? "#86EFAC" : "#15803D"));
+            } else if (v == tvServerCount) {
+                v.setBackgroundColor(Color.parseColor(dark ? "#1E3A5F" : "#DBEAFE"));
+                ((TextView) v).setTextColor(Color.parseColor(dark ? "#7DD3FC" : "#1D4ED8"));
             }
             return;
         }
@@ -757,6 +792,44 @@ public class MainActivity extends AppCompatActivity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    private String serverKey(ServerProfile p) {
+        return (p.lanIp == null ? "" : p.lanIp.trim().toLowerCase()) + ":" + (p.port == null ? "8088" : p.port.trim());
+    }
+
+    private void probeAllSavedServersAsync() {
+        List<ServerProfile> list = loadSavedServers();
+        for (ServerProfile p : list) {
+            final String key = serverKey(p);
+            serverProbePool.execute(() -> {
+                ProbeResult r = probeEndpoint("http://" + p.lanIp + ":" + p.port + "/");
+                if (!r.ok && p.vpnIp != null && !p.vpnIp.isEmpty()) {
+                    r = probeEndpoint("http://" + p.vpnIp + ":" + p.port + "/");
+                }
+                final ProbeResult finalR = r;
+                serverHealthMap.put(key, new ServerLiveState(true, finalR.ok, finalR.latencyMs));
+                if (finalR.ok && !finalR.platform.isEmpty() && p.platform.isEmpty()) {
+                    upsertSavedServer(new ServerProfile(p.name, p.lanIp, p.vpnIp, p.port, finalR.platform));
+                }
+                mainHandler.post(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        renderSavedServers();
+                    }
+                });
+            });
+        }
+    }
+
+    private void openTailscaleVpnApp() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.tailscale.ipn");
+        if (launch != null) {
+            startActivity(launch);
+        } else {
+            Toast.makeText(this, "กำลังเปิดหน้าดาวน์โหลด Tailscale VPN สำหรับดูนอกบ้าน...", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=com.tailscale.ipn")));
+        }
+    }
+
     private void renderSavedServers() {
         llSavedServers.removeAllViews();
         if (llQuickServers != null) llQuickServers.removeAllViews();
@@ -767,12 +840,13 @@ public class MainActivity extends AppCompatActivity {
             tvServerCount.setText(list.size() + " เครื่อง");
         }
 
-        // Top Always-Visible Quick Switcher Bar (1-Tap Linux / Windows Switch right above Live Cameras)
+        // Top Always-Visible Quick Switcher Bar with LIVE Online/Offline Status
         if (llQuickServers != null) {
             TextView lblPrefix = new TextView(this);
             lblPrefix.setText("เซิร์ฟเวอร์:");
-            lblPrefix.setTextColor(Color.parseColor("#94A3B8"));
-            lblPrefix.setTextSize(12f);
+            lblPrefix.setIncludeFontPadding(true);
+            lblPrefix.setTextColor(Color.parseColor(darkMode ? "#94A3B8" : "#475569"));
+            lblPrefix.setTextSize(12.5f);
             lblPrefix.setTypeface(null, android.graphics.Typeface.BOLD);
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -782,23 +856,44 @@ public class MainActivity extends AppCompatActivity {
 
             for (ServerProfile p : list) {
                 boolean active = p.lanIp.equalsIgnoreCase(curLan) && p.port.equals(curPort);
+                ServerLiveState st = serverHealthMap.get(serverKey(p));
+                String statusSuffix = (st == null || !st.checked) ? " (เช็ก...)"
+                        : (st.online ? " • ออนไลน์" : " • ออฟไลน์");
+                String dotPrefix = (st == null || !st.checked) ? "○ " : (st.online ? "● " : "✕ ");
+
                 MaterialButton chip = new MaterialButton(this);
-                String tag = p.platform.isEmpty() ? p.displayTitle() : (p.platform + " (" + p.lanIp + ")");
-                chip.setText((active ? "● " : "") + tag);
+                String tag = p.platform.isEmpty() ? p.displayTitle() : p.platform;
+                chip.setText(dotPrefix + tag + statusSuffix);
+                chip.setIncludeFontPadding(true);
                 chip.setTextSize(12.5f);
                 chip.setTypeface(null, android.graphics.Typeface.BOLD);
-                chip.setTextColor(Color.parseColor(active ? "#052E16" : (darkMode ? "#E0F2FE" : "#0369A1")));
-                chip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(active ? "#22C55E" : (darkMode ? "#172A45" : "#FFFFFF"))));
-                chip.setStrokeColor(ColorStateList.valueOf(Color.parseColor(active ? "#4ADE80" : "#38BDF8")));
+                int bgColor;
+                int txtColor;
+                int strokeColor;
+                if (active) {
+                    bgColor = Color.parseColor(st != null && st.checked && !st.online ? "#DC2626" : "#22C55E");
+                    txtColor = Color.parseColor(st != null && st.checked && !st.online ? "#FFFFFF" : "#052E16");
+                    strokeColor = bgColor;
+                } else {
+                    bgColor = Color.parseColor(darkMode ? "#172A45" : "#FFFFFF");
+                    txtColor = Color.parseColor(st != null && st.checked && !st.online
+                            ? (darkMode ? "#FCA5A5" : "#DC2626")
+                            : (darkMode ? "#E0F2FE" : "#0369A1"));
+                    strokeColor = Color.parseColor(st != null && st.checked && !st.online ? "#EF4444" : "#38BDF8");
+                }
+                chip.setTextColor(txtColor);
+                chip.setBackgroundTintList(ColorStateList.valueOf(bgColor));
+                chip.setStrokeColor(ColorStateList.valueOf(strokeColor));
                 chip.setStrokeWidth(dp(1));
                 chip.setCornerRadius(dp(18));
                 chip.setInsetTop(0);
                 chip.setInsetBottom(0);
                 chip.setMinimumWidth(0);
                 chip.setMinWidth(0);
-                chip.setPadding(dp(12), 0, dp(12), 0);
+                chip.setMinHeight(dp(42));
+                chip.setPadding(dp(12), dp(8), dp(12), dp(8));
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 clp.setMarginEnd(dp(8));
                 chip.setLayoutParams(clp);
                 chip.setOnClickListener(v -> {
@@ -809,8 +904,9 @@ public class MainActivity extends AppCompatActivity {
             }
 
             MaterialButton btnAddChip = new MaterialButton(this);
-            btnAddChip.setText("+ สลับ / ตั้งค่า");
-            btnAddChip.setTextSize(12f);
+            btnAddChip.setText("+ ตั้งค่า");
+            btnAddChip.setIncludeFontPadding(true);
+            btnAddChip.setTextSize(12.5f);
             btnAddChip.setTextColor(Color.parseColor(darkMode ? "#CBD5E1" : "#334155"));
             btnAddChip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(darkMode ? "#1E293B" : "#E2E8F0")));
             btnAddChip.setStrokeColor(ColorStateList.valueOf(Color.parseColor(darkMode ? "#334155" : "#CBD5E1")));
@@ -820,9 +916,10 @@ public class MainActivity extends AppCompatActivity {
             btnAddChip.setInsetBottom(0);
             btnAddChip.setMinimumWidth(0);
             btnAddChip.setMinWidth(0);
-            btnAddChip.setPadding(dp(11), 0, dp(11), 0);
+            btnAddChip.setMinHeight(dp(42));
+            btnAddChip.setPadding(dp(12), dp(8), dp(12), dp(8));
             btnAddChip.setLayoutParams(new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             btnAddChip.setOnClickListener(v -> bottomNav.setSelectedItemId(R.id.nav_settings));
             llQuickServers.addView(btnAddChip);
         }
@@ -830,19 +927,21 @@ public class MainActivity extends AppCompatActivity {
         if (list.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("ยังไม่มีประวัติเครื่องเซิร์ฟเวอร์ — สแกน QR หรือบันทึกด้านล่างเพื่อเก็บรายการไว้สลับใช้งาน");
-            empty.setTextColor(Color.parseColor("#94A3B8"));
-            empty.setTextSize(13f);
+            empty.setIncludeFontPadding(true);
+            empty.setTextColor(Color.parseColor(darkMode ? "#94A3B8" : "#475569"));
+            empty.setTextSize(13.5f);
             llSavedServers.addView(empty);
             return;
         }
 
         for (ServerProfile p : list) {
             boolean active = p.lanIp.equalsIgnoreCase(curLan) && p.port.equals(curPort);
+            ServerLiveState st = serverHealthMap.get(serverKey(p));
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(12), dp(12), dp(12));
+            row.setPadding(dp(14), dp(13), dp(12), dp(13));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             rlp.bottomMargin = dp(10);
@@ -862,34 +961,46 @@ public class MainActivity extends AppCompatActivity {
             String osTag = p.platform.isEmpty() ? "" : ("[" + p.platform.toUpperCase() + "] ");
             TextView tvTitle = new TextView(this);
             tvTitle.setText(osTag + p.displayTitle());
+            tvTitle.setIncludeFontPadding(true);
             tvTitle.setTextColor(Color.parseColor(active ? (darkMode ? "#86EFAC" : "#15803D") : (darkMode ? "#F8FAFC" : "#0F172A")));
-            tvTitle.setTextSize(15f);
+            tvTitle.setTextSize(15.5f);
             tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
             info.addView(tvTitle);
 
             TextView tvSub = new TextView(this);
             String sub = "Wi-Fi: " + p.lanIp + ":" + p.port + (p.vpnIp.isEmpty() ? "" : "  •  VPN: " + p.vpnIp);
             tvSub.setText(sub);
+            tvSub.setIncludeFontPadding(true);
             tvSub.setTextColor(Color.parseColor(darkMode ? "#CBD5E1" : "#475569"));
             tvSub.setTextSize(12.5f);
             tvSub.setPadding(0, dp(3), 0, 0);
             info.addView(tvSub);
 
-            if (active) {
-                TextView tvBadge = new TextView(this);
-                tvBadge.setText("● กำลังเชื่อมต่อเครื่องนี้อยู่");
-                tvBadge.setTextColor(Color.parseColor("#4ADE80"));
-                tvBadge.setTextSize(12f);
-                tvBadge.setTypeface(null, android.graphics.Typeface.BOLD);
-                tvBadge.setPadding(0, dp(3), 0, 0);
-                info.addView(tvBadge);
+            // Live Online / Offline Status Line (Always visible on every server)
+            TextView tvLive = new TextView(this);
+            tvLive.setIncludeFontPadding(true);
+            tvLive.setTextSize(12.5f);
+            tvLive.setTypeface(null, android.graphics.Typeface.BOLD);
+            tvLive.setPadding(0, dp(4), 0, 0);
+            if (st == null || !st.checked) {
+                tvLive.setText("● กำลังเช็กสถานะ..." + (active ? "  • ใช้งานอยู่" : ""));
+                tvLive.setTextColor(Color.parseColor(darkMode ? "#FDE047" : "#CA8A04"));
+            } else if (st.online) {
+                String msTxt = st.latencyMs > 0 ? (" (" + st.latencyMs + " ms)") : "";
+                tvLive.setText("● ออนไลน์" + msTxt + (active ? "  • กำลังใช้งาน" : ""));
+                tvLive.setTextColor(Color.parseColor(darkMode ? "#4ADE80" : "#15803D"));
+            } else {
+                tvLive.setText("● ออฟไลน์ (ปิดเครื่องหรือคนละวงเน็ต)" + (active ? "  • เลือกอยู่" : ""));
+                tvLive.setTextColor(Color.parseColor(darkMode ? "#F87171" : "#DC2626"));
             }
+            info.addView(tvLive);
 
             row.addView(info);
 
             if (!active) {
                 MaterialButton btnUse = new MaterialButton(this);
                 btnUse.setText("สลับเลย");
+                btnUse.setIncludeFontPadding(true);
                 btnUse.setTextColor(Color.parseColor("#052E16"));
                 btnUse.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#38BDF8")));
                 btnUse.setCornerRadius(dp(12));
@@ -899,9 +1010,10 @@ public class MainActivity extends AppCompatActivity {
                 btnUse.setInsetBottom(0);
                 btnUse.setMinimumWidth(0);
                 btnUse.setMinWidth(0);
-                btnUse.setPadding(dp(14), 0, dp(14), 0);
+                btnUse.setMinHeight(dp(44));
+                btnUse.setPadding(dp(14), dp(8), dp(14), dp(8));
                 LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 blp.setMarginStart(dp(8));
                 btnUse.setLayoutParams(blp);
                 btnUse.setOnClickListener(v -> selectSavedServer(p));
@@ -911,17 +1023,19 @@ public class MainActivity extends AppCompatActivity {
             if (list.size() > 1) {
                 MaterialButton btnDel = new MaterialButton(this);
                 btnDel.setText("ลบ");
+                btnDel.setIncludeFontPadding(true);
                 btnDel.setTextColor(Color.parseColor("#FCA5A5"));
                 btnDel.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1E293B")));
                 btnDel.setCornerRadius(dp(12));
-                btnDel.setTextSize(12f);
+                btnDel.setTextSize(12.5f);
                 btnDel.setInsetTop(0);
                 btnDel.setInsetBottom(0);
                 btnDel.setMinimumWidth(0);
                 btnDel.setMinWidth(0);
-                btnDel.setPadding(dp(10), 0, dp(10), 0);
+                btnDel.setMinHeight(dp(44));
+                btnDel.setPadding(dp(12), dp(8), dp(12), dp(8));
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 dlp.setMarginStart(dp(6));
                 btnDel.setLayoutParams(dlp);
                 btnDel.setOnClickListener(v -> removeSavedServer(p));
@@ -1427,7 +1541,7 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
-        return "1.5.1";
+        return "1.6.0";
     }
 
     private void openTelegramApp(String botUrl) {
@@ -1586,6 +1700,10 @@ public class MainActivity extends AppCompatActivity {
                 if (isFinishing() || isDestroyed()) return;
                 btnCheckUpdate.setEnabled(true);
                 if (!info.ok) {
+                    if (tvLatestVerBox != null) {
+                        tvLatestVerBox.setText("เช็กไม่ได้");
+                        tvLatestVerBox.setTextColor(Color.parseColor("#FCA5A5"));
+                    }
                     if (userInitiated) {
                         btnCheckUpdate.setText("ตรวจหาและอัปเดตตอนนี้");
                         tvUpdateStatus.setTextColor(Color.parseColor("#FCA5A5"));
@@ -1596,6 +1714,10 @@ public class MainActivity extends AppCompatActivity {
 
                 latestFoundVersion = info.version;
                 latestFoundApkUrl = info.apkUrl;
+                if (tvLatestVerBox != null) {
+                    tvLatestVerBox.setText("v" + info.version);
+                    tvLatestVerBox.setTextColor(Color.parseColor(darkMode ? "#86EFAC" : "#15803D"));
+                }
                 int cmp = compareVersions(info.version, installed);
                 if (cmp > 0) {
                     tvUpdateStatus.setTextColor(Color.parseColor("#86EFAC"));
@@ -1787,6 +1909,7 @@ public class MainActivity extends AppCompatActivity {
         connectSeq.incrementAndGet();
         ioPool.shutdownNow();
         updatePool.shutdownNow();
+        serverProbePool.shutdownNow();
         if (webView != null) {
             webView.loadUrl("about:blank");
             webView.stopLoading();
