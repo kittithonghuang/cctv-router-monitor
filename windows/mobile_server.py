@@ -213,6 +213,21 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     --blue-soft: #DBEAFE;
     --red-soft: #FEE2E2;
   }
+  html[data-theme="light"] .tl-scroller { background: #F1F5F9; border-color: #CBD5E1; }
+  html[data-theme="light"] .tl-ticks { border-bottom-color: #CBD5E1; }
+  html[data-theme="light"] .tl-tick { border-left-color: #CBD5E1; color: #475569; }
+  html[data-theme="light"] .tl-bars {
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(148, 163, 184, 0.16),
+      rgba(148, 163, 184, 0.16) 6px,
+      rgba(226, 232, 240, 0.5) 6px,
+      rgba(226, 232, 240, 0.5) 12px
+    );
+  }
+  html[data-theme="light"] .tl-hr-btn:disabled {
+    opacity: 0.34; border-color: #CBD5E1; background: #E2E8F0; color: #94A3B8;
+  }
   *, *::before, *::after {
     box-sizing: border-box;
     -webkit-tap-highlight-color: transparent;
@@ -452,43 +467,85 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   }
   .tl-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; display: none; }
   .tl-stage video.ready { display: block; }
+  .tl-stage.fs {
+    position: fixed; inset: 0; z-index: 95; width: 100vw; height: 100vh;
+    aspect-ratio: auto; border-radius: 0; border: 0; background: #000;
+  }
+  .tl-fs-exit {
+    position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px;
+    z-index: 96; display: none; align-items: center; gap: 6px;
+    min-height: 40px; padding: 6px 14px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85); color: #F8FAFC; border: 1px solid rgba(255,255,255,0.22);
+    font-size: 13px; font-weight: 700;
+  }
+  .tl-stage.fs .tl-fs-exit { display: inline-flex; }
+  .tl-overlay-clock {
+    position: absolute; top: 10px; left: 10px; z-index: 4;
+    padding: 4px 10px; border-radius: 999px;
+    background: rgba(2, 6, 23, 0.78); border: 1px solid rgba(56, 189, 248, 0.4);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; font-weight: 800; color: #F8FAFC;
+    pointer-events: none;
+  }
   .tl-empty-stage {
     color: #94A3B8; text-align: center; padding: 18px; font-size: 13.5px;
     display: flex; flex-direction: column; align-items: center; gap: 10px;
   }
-  .tl-now-bar {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 8px; margin-top: 10px; padding: 10px 12px;
+
+  /* Unified Continuous Playback Transport Bar */
+  .tl-transport {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; margin-top: 10px; padding: 8px 10px;
     background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .tl-tr-left { display: flex; align-items: center; gap: 6px; }
+  .tl-tr-right { display: flex; align-items: center; gap: 6px; }
+  .tl-play-btn {
+    min-width: 44px; min-height: 44px; border-radius: 12px; border: 0;
+    background: var(--accent); color: var(--accent-ink);
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 12px; gap: 5px; font-size: 13px; font-weight: 800;
+  }
+  .tl-mini-btn {
+    min-width: 38px; min-height: 38px; border-radius: 10px;
+    border: 1px solid var(--line-strong); background: var(--card-elev); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 9px; font-size: 12px; font-weight: 700;
+  }
+  .tl-mini-btn:active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .tl-now-meta {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 8px; margin-top: 10px; padding: 0 2px;
   }
   .tl-clock {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 18px; font-weight: 800; color: var(--accent); letter-spacing: 0.03em;
+    font-size: 20px; font-weight: 800; color: var(--accent); letter-spacing: 0.03em;
   }
-  .tl-seg-label { font-size: 12.5px; color: var(--sub); font-weight: 600; }
+  .tl-seg-label { font-size: 12px; color: var(--sub); font-weight: 600; text-align: right; }
 
   .tl-zoom-row {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; margin-top: 12px; margin-bottom: 6px;
+    gap: 8px; margin-top: 10px; margin-bottom: 6px;
   }
-  .tl-legend { display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--sub); }
-  .tl-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .tl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 11px; color: var(--sub); }
+  .tl-legend span { display: inline-flex; align-items: center; gap: 4px; }
   .lg-box { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   .tl-zoom-btns { display: flex; gap: 4px; }
   .z-btn {
-    min-height: 34px; padding: 4px 10px; border-radius: 8px;
+    min-height: 32px; padding: 4px 10px; border-radius: 8px;
     border: 1px solid var(--line-strong); background: var(--card-elev); color: var(--sub);
     font-size: 12px; font-weight: 700;
   }
   .z-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
 
+  /* Interactive 24h Scrubber with Dimmed Unclickable Empty Zones */
   .tl-scroller {
     position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    background: #070D19; border: 1px solid var(--line-strong); border-radius: 12px;
-    padding: 6px 0 8px; touch-action: pan-x;
+    background: #060B16; border: 1px solid var(--line-strong); border-radius: 14px;
+    padding: 8px 0 10px; touch-action: pan-x;
   }
   .tl-track {
-    position: relative; height: 74px; cursor: pointer; user-select: none;
+    position: relative; height: 84px; user-select: none; -webkit-user-select: none;
   }
   .tl-ticks {
     position: absolute; top: 0; left: 0; right: 0; height: 22px;
@@ -501,32 +558,80 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     white-space: nowrap;
   }
   .tl-bars {
-    position: absolute; top: 26px; left: 0; right: 0; height: 42px;
-    background: rgba(30, 45, 69, 0.35);
+    position: absolute; top: 26px; left: 0; right: 0; height: 48px;
+    /* Dimmed hatched background = no footage (disabled / unclickable) */
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(30, 41, 59, 0.22),
+      rgba(30, 41, 59, 0.22) 6px,
+      rgba(15, 23, 42, 0.35) 6px,
+      rgba(15, 23, 42, 0.35) 12px
+    );
+    cursor: not-allowed;
   }
   .tl-bar-cont {
-    position: absolute; top: 6px; height: 30px; min-width: 3px;
-    background: rgba(14, 165, 233, 0.72); border-radius: 3px;
-    border: 1px solid rgba(56, 189, 248, 0.85);
-    pointer-events: none;
+    position: absolute; top: 6px; height: 36px; min-width: 5px;
+    background: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%);
+    border-radius: 4px; border: 1px solid rgba(125, 211, 252, 0.9);
+    box-shadow: 0 0 8px rgba(14, 165, 233, 0.35);
+    cursor: pointer;
   }
   .tl-bar-alert {
-    position: absolute; top: 2px; height: 38px; min-width: 4px;
-    background: rgba(239, 68, 68, 0.92); border-radius: 3px;
-    box-shadow: 0 0 6px rgba(239, 68, 68, 0.65);
-    pointer-events: none;
+    position: absolute; top: 2px; height: 44px; min-width: 6px;
+    background: linear-gradient(180deg, #F87171 0%, #DC2626 100%);
+    border-radius: 4px; border: 1px solid #FCA5A5;
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
+    cursor: pointer; z-index: 2;
   }
   .tl-playhead {
-    position: absolute; top: 0; bottom: 0; width: 2px;
-    background: #22C55E; z-index: 5; pointer-events: none;
-    box-shadow: 0 0 8px rgba(34, 197, 94, 0.9);
+    position: absolute; top: 0; bottom: 0; width: 3px;
+    background: #22C55E; z-index: 8; pointer-events: none;
+    box-shadow: 0 0 10px rgba(34, 197, 94, 0.95);
   }
-  .tl-playhead::before {
-    content: ''; position: absolute; top: -2px; left: -5px;
-    width: 12px; height: 12px; border-radius: 50%;
+  .tl-playhead-knob {
+    position: absolute; top: -4px; left: -14px;
+    width: 30px; height: 24px; border-radius: 999px;
     background: #22C55E; border: 2px solid #052E16;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: auto; cursor: grab; touch-action: none;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.55);
   }
+  .tl-playhead-knob:active { cursor: grabbing; transform: scale(1.08); }
+  .tl-playhead-knob::after {
+    content: ''; width: 8px; height: 8px; border-radius: 50%; background: #052E16;
+  }
+  .tl-scrub-tip {
+    position: absolute; top: -32px; left: 50%; transform: translateX(-50%);
+    background: #22C55E; color: #052E16; font-family: ui-monospace, Menlo, monospace;
+    font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+    white-space: nowrap; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+  }
+  .tl-scrub-tip.show { display: block; }
+  .tl-scrub-tip.empty { background: #475569; color: #E2E8F0; }
 
+  /* 24-Hour Quick Hour Matrix (Recorded hours bright & clickable; Empty hours dimmed & disabled) */
+  .tl-hours-title {
+    margin-top: 12px; margin-bottom: 6px; font-size: 12px; font-weight: 700; color: var(--sub);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .tl-hours-grid {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px;
+  }
+  .tl-hr-btn {
+    min-height: 38px; border-radius: 9px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; font-weight: 700;
+    border: 1px solid #38BDF8; background: rgba(14, 165, 233, 0.18); color: #E0F2FE;
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    transition: transform 100ms ease, background 120ms ease;
+  }
+  html[data-theme="light"] .tl-hr-btn { color: #0369A1; background: rgba(14, 165, 233, 0.14); }
+  .tl-hr-btn.has-alert { border-color: #EF4444; background: rgba(239, 68, 68, 0.2); }
+  .tl-hr-btn.active { background: #22C55E; color: #052E16; border-color: #4ADE80; }
+  .tl-hr-btn:disabled {
+    opacity: 0.22; border-color: #1E293B; background: rgba(15, 23, 42, 0.45);
+    color: #64748B; cursor: not-allowed; pointer-events: none;
+  }
   .tl-jump-row {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px;
   }
@@ -535,28 +640,6 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; font-weight: 700;
   }
-  .tl-step-grid {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px;
-  }
-  .tl-step-btn {
-    min-height: 42px; border-radius: 10px;
-    border: 1px solid var(--line-strong); background: var(--card-elev); color: var(--ink);
-    font-size: 12.5px; font-weight: 700; padding: 6px 4px;
-  }
-  .tl-step-btn:active { background: var(--blue); color: #fff; }
-
-  .tl-seg-list {
-    display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; max-height: 180px; overflow-y: auto;
-  }
-  .tl-seg-chip {
-    min-height: 36px; padding: 5px 10px; border-radius: 10px;
-    border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 600;
-    display: inline-flex; align-items: center; gap: 6px;
-  }
-  .tl-seg-chip.alert { border-color: rgba(239, 68, 68, 0.55); color: #FCA5A5; }
-  html[data-theme="light"] .tl-seg-chip.alert { color: #DC2626; }
-  .tl-seg-chip.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
   /* Recordings Panel & Filter Chips */
   .rec-card {
@@ -769,7 +852,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     </button>
   </div>
 
-  <!-- 24-Hour Interactive Timeline Player -->
+  <!-- 24-Hour Unified Continuous Stream & Draggable Scrubber -->
   <div class="rec-card" id="panelTimeline">
     <div class="tl-controls">
       <select class="tl-select" id="tlDateSelect" aria-label="เลือกวันที่ดูย้อนหลัง" onchange="loadTimeline()"></select>
@@ -779,30 +862,45 @@ MOBILE_HTML = r"""<!DOCTYPE html>
       </button>
     </div>
 
+    <!-- Single Unified Continuous Video Player at TOP -->
     <div class="tl-stage" id="tlStage">
-      <video id="tlVideo" controls playsinline webkit-playsinline preload="metadata"></video>
+      <video id="tlVideo" playsinline webkit-playsinline preload="auto"></video>
+      <div class="tl-overlay-clock" id="tlOverlayClock">--:--:--</div>
+      <button type="button" class="tl-fs-exit" onclick="setTlFullscreen(false)">ออกเต็มจอ</button>
       <div class="tl-empty-stage" id="tlEmpty">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <div id="tlEmptyText">กำลังโหลดไทม์ไลน์ 24 ชั่วโมง...</div>
-        <button type="button" class="btn btn-primary" id="tlJumpNearestBtn" style="flex:0;display:none;padding:8px 16px;min-height:42px" onclick="jumpToNearestSegment()">ข้ามไปช่วงที่มีภาพใกล้สุด</button>
+        <button type="button" class="btn btn-primary" id="tlJumpNearestBtn" style="flex:0;display:none;padding:8px 16px;min-height:42px" onclick="jumpToNearestSegment()">ไปช่วงที่มีภาพใกล้สุด</button>
       </div>
     </div>
 
-    <div class="tl-now-bar">
-      <div>
-        <div class="tl-clock" id="tlClock">--:--:--</div>
-        <div class="tl-seg-label" id="tlSegLabel">แตะแถบเวลาด้านล่างเพื่อเปิดช่วงที่ต้องการ</div>
+    <!-- Unified Continuous Video Controls -->
+    <div class="tl-transport">
+      <div class="tl-tr-left">
+        <button type="button" class="tl-play-btn" id="tlPlayPauseBtn" onclick="toggleTlPlayPause()" aria-label="เล่นหรือหยุดชั่วคราว">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" id="tlPlayIcon"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="tlPlayLabel">เล่น</span>
+        </button>
+        <button type="button" class="tl-mini-btn" onclick="skipSeconds(-15)">-15 วิ</button>
+        <button type="button" class="tl-mini-btn" onclick="skipSeconds(15)">+15 วิ</button>
       </div>
-      <a class="icon-btn" id="tlDownloadBtn" href="#" download style="display:none;text-decoration:none;font-size:12.5px">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-        <span>โหลดคลิป</span>
-      </a>
+      <div class="tl-tr-right">
+        <button type="button" class="tl-mini-btn" id="tlSpeedBtn" onclick="cycleTlSpeed()">1x</button>
+        <a class="tl-mini-btn" id="tlDownloadBtn" href="#" download style="display:none;text-decoration:none" title="ดาวน์โหลดคลิปช่วงนี้">โหลด</a>
+        <button type="button" class="tl-mini-btn" onclick="toggleTlFullscreen()" aria-label="เต็มจอ">เต็มจอ</button>
+      </div>
+    </div>
+
+    <div class="tl-now-meta">
+      <div class="tl-clock" id="tlClock">--:--:--</div>
+      <div class="tl-seg-label" id="tlSegLabel">รวมทุกคลิปของวันเล่นต่อเนื่องอัตโนมัติ</div>
     </div>
 
     <div class="tl-zoom-row">
       <div class="tl-legend">
-        <span><i class="lg-box" style="background:#0EA5E9"></i>บันทึก 24 ชม.</span>
-        <span><i class="lg-box" style="background:#EF4444"></i>ตรวจพบคน</span>
+        <span><i class="lg-box" style="background:#38BDF8"></i>มีวิดีโอ (กด/ลากได้)</span>
+        <span><i class="lg-box" style="background:#EF4444"></i>พบคน</span>
+        <span><i class="lg-box" style="background:#334155;opacity:0.45"></i>ไม่มีไฟล์ (จาง/กดไม่ได้)</span>
       </div>
       <div class="tl-zoom-btns" role="group" aria-label="ขยายแถบเวลา">
         <button type="button" class="z-btn active" onclick="setTlZoom(1, this)">24 ชม.</button>
@@ -811,28 +909,30 @@ MOBILE_HTML = r"""<!DOCTYPE html>
       </div>
     </div>
 
+    <!-- Draggable Continuous 24-Hour Scrubber Bar (Empty zones dimmed & unclickable) -->
     <div class="tl-scroller" id="tlScroller">
       <div class="tl-track" id="tlTrack">
         <div class="tl-ticks" id="tlTicks"></div>
         <div class="tl-bars" id="tlBars"></div>
-        <div class="tl-playhead" id="tlPlayhead" style="left:0"></div>
+        <div class="tl-playhead" id="tlPlayhead" style="left:0">
+          <div class="tl-playhead-knob" id="tlPlayheadKnob" title="ลากเลื่อนเลือกช่วงเวลา">
+            <div class="tl-scrub-tip" id="tlScrubTip">00:00:00</div>
+          </div>
+        </div>
       </div>
     </div>
 
+    <!-- 24-Hour Hour Selector (Hours without footage are dimmed & disabled) -->
+    <div class="tl-hours-title">
+      <span>เลือกชั่วโมงของวัน (ช่วงที่ไม่มีบันทึกจะจางและกดไม่ได้)</span>
+      <span id="tlRecordedSummary"></span>
+    </div>
+    <div class="tl-hours-grid" id="tlHoursGrid"></div>
+
     <div class="tl-jump-row">
       <input type="time" class="tl-time-input" id="tlTimeInput" step="1" aria-label="ระบุเวลาที่ต้องการดูย้อนหลัง">
-      <button type="button" class="btn btn-primary" style="min-height:44px;padding:8px 14px" onclick="jumpToInputTime()">เปิดเวลานี้</button>
+      <button type="button" class="btn btn-primary" style="min-height:44px;padding:8px 14px" onclick="jumpToInputTime()">ไปเวลานี้</button>
     </div>
-
-    <div class="tl-step-grid">
-      <button type="button" class="tl-step-btn" onclick="stepSegment(-1)">&lt; ช่วงก่อน</button>
-      <button type="button" class="tl-step-btn" onclick="skipSeconds(-30)">-30 วิ</button>
-      <button type="button" class="tl-step-btn" onclick="skipSeconds(30)">+30 วิ</button>
-      <button type="button" class="tl-step-btn" onclick="stepSegment(1)">ช่วงถัดไป &gt;</button>
-    </div>
-
-    <div style="margin-top:12px;font-size:12.5px;font-weight:700;color:var(--sub)" id="tlSegCount">ช่วงเวลาที่มีไฟล์บันทึกในวันนี้:</div>
-    <div class="tl-seg-list" id="tlSegList"></div>
   </div>
 
   <!-- All Files Grid View -->
@@ -900,9 +1000,15 @@ if (IS_IN_APP) {
   document.body.classList.add('in-app');
 }
 
-// Theme persistence (OLED Dark default, Light toggle supported)
+// Theme persistence (OLED Dark eye-care default, Daylight Light toggle synced with Android App)
 (function initTheme() {
   try {
+    const qp = new URLSearchParams(location.search).get('theme');
+    if (qp === 'light' || qp === 'dark') {
+      document.documentElement.setAttribute('data-theme', qp);
+      localStorage.setItem('cctv_mobile_theme', qp);
+      return;
+    }
     const saved = localStorage.getItem('cctv_mobile_theme');
     if (saved === 'light' || saved === 'dark') {
       document.documentElement.setAttribute('data-theme', saved);
@@ -910,12 +1016,19 @@ if (IS_IN_APP) {
   } catch (e) {}
 })();
 
+function setThemeFromApp(mode) {
+  const next = (mode === 'light') ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('cctv_mobile_theme', next); } catch (e) {}
+}
+
 function toggleTheme() {
   const cur = document.documentElement.getAttribute('data-theme') || 'dark';
   const next = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   try { localStorage.setItem('cctv_mobile_theme', next); } catch (e) {}
-  toast(next === 'dark' ? 'สลับเป็นโหมดมืดถนอมสายตาแล้ว' : 'สลับเป็นโหมดสว่างแล้ว');
+  try { if (window.AndroidBridge && window.AndroidBridge.setTheme) window.AndroidBridge.setTheme(next); } catch (e) {}
+  toast(next === 'dark' ? 'โหมดกลางคืน (มืดถนอมสายตา)' : 'โหมดกลางวัน (สว่าง)');
 }
 
 // Detect iOS Safari (not standalone) to offer 1-tap Add to Home Screen tip
@@ -1014,6 +1127,10 @@ function setLiveFullscreen(on) {
   isLiveFs = !!on;
   const v = document.getElementById('viewer');
   v.classList.toggle('fs', isLiveFs);
+  if (!isLiveFs && typeof setTlFullscreen === 'function' && tlIsFs) {
+    setTlFullscreen(false);
+    return;
+  }
   bridgeFullscreen(isLiveFs);
   if (!IS_IN_APP) {
     try {
@@ -1332,13 +1449,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && currentLiveIdx >= 0) closeViewer();
 });
 
-// --- Interactive 24-Hour Timeline Player ---
+// --- Unified Continuous 24-Hour Timeline Player & Draggable Scrubber ---
 let tlData = null;
 let tlVideos = [];
 let tlCurrentIdx = -1;
 let tlCurrentSec = 0;
 let tlZoom = 1;
 let tlPendingOffset = null;
+let tlSpeed = 1;
+let tlIsFs = false;
+let tlScrubbing = false;
+let tlLastVideoTap = 0;
 
 function fmtSec(s) {
   s = Math.max(0, Math.min(86399, Math.floor(s)));
@@ -1354,6 +1475,51 @@ function setTlZoom(z, btn) {
   renderTimelineTrack(true);
 }
 
+function updateTlPlayBtn(playing) {
+  const lbl = document.getElementById('tlPlayLabel');
+  const ic = document.getElementById('tlPlayIcon');
+  if (!lbl || !ic) return;
+  if (playing) {
+    lbl.textContent = 'หยุด';
+    ic.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+  } else {
+    lbl.textContent = 'เล่น';
+    ic.innerHTML = '<polygon points="6 4 20 12 6 20 6 4"/>';
+  }
+}
+
+function toggleTlPlayPause() {
+  const v = document.getElementById('tlVideo');
+  if (tlCurrentIdx < 0 && tlVideos.length) {
+    jumpToNearestSegment();
+    return;
+  }
+  if (!v.src) return;
+  if (v.paused) v.play().catch(() => {});
+  else v.pause();
+}
+
+function cycleTlSpeed() {
+  const speeds = [1, 2, 4];
+  tlSpeed = speeds[(speeds.indexOf(tlSpeed) + 1) % speeds.length];
+  const v = document.getElementById('tlVideo');
+  if (v) v.playbackRate = tlSpeed;
+  const btn = document.getElementById('tlSpeedBtn');
+  if (btn) btn.textContent = tlSpeed + 'x';
+  toast('ความเร็วเล่นย้อนหลัง ' + tlSpeed + 'x');
+}
+
+function setTlFullscreen(on) {
+  tlIsFs = !!on;
+  const st = document.getElementById('tlStage');
+  if (st) st.classList.toggle('fs', tlIsFs);
+  bridgeFullscreen(tlIsFs);
+}
+
+function toggleTlFullscreen() {
+  setTlFullscreen(!tlIsFs);
+}
+
 async function loadTimeline(keepTime, forceCamIdx) {
   const dSel = document.getElementById('tlDateSelect');
   const cSel = document.getElementById('tlCamSelect');
@@ -1367,28 +1533,25 @@ async function loadTimeline(keepTime, forceCamIdx) {
     const d = await r.json();
     tlData = d;
 
-    // Populate dates
     const dates = d.dates || [];
     dSel.innerHTML = dates.length
       ? dates.map(dt => `<option value="${dt}" ${dt === d.date ? 'selected' : ''}>วันที่ ${dt}</option>`).join('')
       : '<option value="">ยังไม่มีไฟล์บันทึก</option>';
 
-    // Populate cameras
     const cams = d.cameras || [];
     cSel.innerHTML = cams.map(c => `<option value="${c.idx}" ${String(c.idx) === String(d.cam) ? 'selected' : ''}>${c.name}</option>`).join('');
 
-    tlVideos = (d.segments || []).filter(s => s.is_video);
+    tlVideos = (d.segments || []).filter(s => s.is_video).sort((a, b) => a.start_sec - b.start_sec);
     renderTimelineTrack(false);
-    renderTimelineChips();
+    renderHourMatrix();
 
     if (!tlVideos.length) {
-      showTimelineEmpty('ยังไม่มีคลิปวิดีโอที่บันทึกไว้ในวันนี้ (เปิดติ๊ก "บันทึกวิดีโอต่อเนื่องตลอดเวลา" ในหน้าตั้งค่ากล้องบนคอม)', false);
+      showTimelineEmpty('ยังไม่มีคลิปวิดีโอที่บันทึกไว้ในวันนี้ (เปิดติ๊ก "บันทึกวิดีโอต่อเนื่องตลอดเวลา" บนคอม)', false);
       return;
     }
-    if (keepTime && tlCurrentSec > 0) {
+    if (keepTime && tlCurrentSec > 0 && findSegmentAt(tlCurrentSec) >= 0) {
       seekTimelineToSec(tlCurrentSec, false);
     } else {
-      // Auto-open the newest recorded segment on load so user sees footage immediately
       const lastSeg = tlVideos[tlVideos.length - 1];
       playTimelineSegment(tlVideos.length - 1, 0, false);
       scrollPlayheadIntoView(lastSeg.start_sec);
@@ -1404,10 +1567,9 @@ function renderTimelineTrack(centerOnPlayhead) {
   const ticksEl = document.getElementById('tlTicks');
   const barsEl = document.getElementById('tlBars');
   const baseW = Math.max(scroller.clientWidth || 340, 340);
-  const trackW = Math.round(baseW * (tlZoom === 1 ? 1.8 : tlZoom * 1.6));
+  const trackW = Math.round(baseW * (tlZoom === 1 ? 2.0 : tlZoom * 1.6));
   track.style.width = trackW + 'px';
 
-  // Draw ruler ticks
   const stepMin = tlZoom >= 12 ? 10 : (tlZoom >= 4 ? 30 : 60);
   let tHtml = '';
   for (let m = 0; m < 1440; m += stepMin) {
@@ -1418,25 +1580,75 @@ function renderTimelineTrack(centerOnPlayhead) {
   }
   ticksEl.innerHTML = tHtml;
 
-  // Draw recorded bars
   let bHtml = '';
-  tlVideos.forEach(s => {
+  tlVideos.forEach((s, i) => {
     const leftPct = (s.start_sec / 86400) * 100;
-    const widthPct = Math.max(0.15, ((Math.max(s.end_sec, s.start_sec + 15) - s.start_sec) / 86400) * 100);
+    const widthPct = Math.max(0.25, ((Math.max(s.end_sec, s.start_sec + 20) - s.start_sec) / 86400) * 100);
     const cls = s.category === 'alert' ? 'tl-bar-alert' : 'tl-bar-cont';
-    bHtml += `<div class="${cls}" style="left:${leftPct.toFixed(4)}%;width:${widthPct.toFixed(4)}%"></div>`;
+    bHtml += `<div class="${cls}" data-seg="${i}" style="left:${leftPct.toFixed(4)}%;width:${widthPct.toFixed(4)}%"></div>`;
   });
   barsEl.innerHTML = bHtml;
   updatePlayheadPos(tlCurrentSec);
   if (centerOnPlayhead) scrollPlayheadIntoView(tlCurrentSec);
 }
 
+function renderHourMatrix() {
+  const box = document.getElementById('tlHoursGrid');
+  const sum = document.getElementById('tlRecordedSummary');
+  if (!box) return;
+  const activeHour = Math.floor(tlCurrentSec / 3600);
+  let recordedHours = 0;
+  let html = '';
+  for (let h = 0; h < 24; h++) {
+    const hStart = h * 3600;
+    const hEnd = hStart + 3599;
+    let firstSeg = -1;
+    let hasAlert = false;
+    for (let i = 0; i < tlVideos.length; i++) {
+      const s = tlVideos[i];
+      if (s.end_sec >= hStart && s.start_sec <= hEnd) {
+        if (firstSeg < 0) firstSeg = i;
+        if (s.category === 'alert') hasAlert = true;
+      }
+    }
+    const hh = String(h).padStart(2, '0');
+    if (firstSeg >= 0) {
+      recordedHours++;
+      const cls = (hasAlert ? 'has-alert ' : '') + (h === activeHour && tlCurrentIdx >= 0 ? 'active' : '');
+      html += `<button type="button" class="tl-hr-btn ${cls}" onclick="jumpToHour(${h})">${hh}:00</button>`;
+    } else {
+      html += `<button type="button" class="tl-hr-btn" disabled aria-disabled="true">${hh}:00</button>`;
+    }
+  }
+  box.innerHTML = html;
+  if (sum) sum.textContent = recordedHours > 0 ? `มีบันทึก ${recordedHours} ชม.` : 'ยังไม่มีบันทึก';
+}
+
+function jumpToHour(h) {
+  const hStart = h * 3600;
+  const hEnd = hStart + 3599;
+  for (let i = 0; i < tlVideos.length; i++) {
+    const s = tlVideos[i];
+    if (s.end_sec >= hStart && s.start_sec <= hEnd) {
+      const targetSec = Math.max(hStart, s.start_sec);
+      playTimelineSegment(i, Math.max(0, targetSec - s.start_sec), true);
+      scrollPlayheadIntoView(targetSec);
+      return;
+    }
+  }
+}
+
 function updatePlayheadPos(sec) {
   tlCurrentSec = Math.max(0, Math.min(86399, sec));
   const ph = document.getElementById('tlPlayhead');
-  ph.style.left = ((tlCurrentSec / 86400) * 100).toFixed(4) + '%';
-  document.getElementById('tlClock').textContent = fmtSec(tlCurrentSec);
-  document.getElementById('tlTimeInput').value = fmtSec(tlCurrentSec);
+  if (ph) ph.style.left = ((tlCurrentSec / 86400) * 100).toFixed(4) + '%';
+  const txt = fmtSec(tlCurrentSec);
+  const c1 = document.getElementById('tlClock');
+  const c2 = document.getElementById('tlOverlayClock');
+  const inp = document.getElementById('tlTimeInput');
+  if (c1) c1.textContent = txt;
+  if (c2) c2.textContent = txt;
+  if (inp && document.activeElement !== inp) inp.value = txt;
 }
 
 function scrollPlayheadIntoView(sec) {
@@ -1450,6 +1662,7 @@ function showTimelineEmpty(msg, showNearest) {
   const v = document.getElementById('tlVideo');
   try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
   v.classList.remove('ready');
+  updateTlPlayBtn(false);
   document.getElementById('tlEmpty').style.display = 'flex';
   document.getElementById('tlEmptyText').textContent = msg;
   document.getElementById('tlJumpNearestBtn').style.display = showNearest ? 'inline-flex' : 'none';
@@ -1457,7 +1670,6 @@ function showTimelineEmpty(msg, showNearest) {
 }
 
 function findSegmentAt(sec) {
-  // Prefer continuous clip covering sec, else alert clip covering sec
   let match = -1;
   for (let i = 0; i < tlVideos.length; i++) {
     const s = tlVideos[i];
@@ -1469,19 +1681,33 @@ function findSegmentAt(sec) {
   return match;
 }
 
+function findNearestSegment(sec) {
+  if (!tlVideos.length) return -1;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < tlVideos.length; i++) {
+    const s = tlVideos[i];
+    const dist = sec < s.start_sec ? (s.start_sec - sec) : (sec > s.end_sec ? (sec - s.end_sec) : 0);
+    if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+  }
+  return bestIdx;
+}
+
 function seekTimelineToSec(targetSec, autoPlay) {
-  updatePlayheadPos(targetSec);
   const idx = findSegmentAt(targetSec);
   if (idx < 0) {
-    tlCurrentIdx = -1;
-    renderTimelineChips();
-    document.getElementById('tlSegLabel').textContent = `ไม่มีไฟล์บันทึกในช่วง ${fmtSec(targetSec)}`;
-    showTimelineEmpty(`ไม่มีไฟล์บันทึกในช่วงเวลา ${fmtSec(targetSec)} — แตะแถบสีฟ้า/แดง หรือกดข้ามไปช่วงใกล้สุดครับ`, tlVideos.length > 0);
-    return;
+    // Dimmed empty period: cannot select/click — keep current video intact and notify gently
+    toast(`ช่วงเวลา ${fmtSec(targetSec)} ไม่มีไฟล์บันทึก (เลือกได้เฉพาะแถบสีฟ้า/แดง)`);
+    if (tlCurrentIdx >= 0 && tlCurrentIdx < tlVideos.length) {
+      const v = document.getElementById('tlVideo');
+      updatePlayheadPos(tlVideos[tlCurrentIdx].start_sec + (v.currentTime || 0));
+    }
+    return false;
   }
   const seg = tlVideos[idx];
   const offset = Math.max(0, targetSec - seg.start_sec);
   playTimelineSegment(idx, offset, autoPlay);
+  return true;
 }
 
 function playTimelineSegment(idx, offsetSec, autoPlay) {
@@ -1493,18 +1719,19 @@ function playTimelineSegment(idx, offsetSec, autoPlay) {
 
   document.getElementById('tlEmpty').style.display = 'none';
   v.classList.add('ready');
-  const catTxt = seg.category === 'alert' ? 'แจ้งเตือนตรวจพบคน' : 'บันทึก 24 ชม.';
-  document.getElementById('tlSegLabel').textContent = `${catTxt} • ${seg.start_str} – ${seg.end_str}`;
+  const catTxt = seg.category === 'alert' ? 'เหตุการณ์พบคน' : 'สตรีมย้อนหลัง 24 ชม.';
+  document.getElementById('tlSegLabel').textContent = `${catTxt} • เล่นต่อเนื่องอัตโนมัติ`;
   const dlBtn = document.getElementById('tlDownloadBtn');
   dlBtn.href = seg.url;
   dlBtn.setAttribute('download', seg.name);
   dlBtn.style.display = 'inline-flex';
   updatePlayheadPos(seg.start_sec + offsetSec);
-  renderTimelineChips();
+  renderHourMatrix();
 
   if (sameFile && v.readyState >= 1) {
     const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : Math.max(1, seg.end_sec - seg.start_sec);
     v.currentTime = Math.min(Math.max(0, offsetSec), Math.max(0, dur - 0.3));
+    v.playbackRate = tlSpeed;
     if (autoPlay) v.play().catch(() => {});
   } else {
     tlPendingOffset = { offset: offsetSec, play: !!autoPlay };
@@ -1515,15 +1742,8 @@ function playTimelineSegment(idx, offsetSec, autoPlay) {
 }
 
 function jumpToNearestSegment() {
-  if (!tlVideos.length) return;
-  let bestIdx = 0;
-  let bestDist = Infinity;
-  for (let i = 0; i < tlVideos.length; i++) {
-    const s = tlVideos[i];
-    const dist = tlCurrentSec < s.start_sec ? (s.start_sec - tlCurrentSec)
-      : (tlCurrentSec > s.end_sec ? (tlCurrentSec - s.end_sec) : 0);
-    if (dist < bestDist) { bestDist = dist; bestIdx = i; }
-  }
+  const bestIdx = findNearestSegment(tlCurrentSec);
+  if (bestIdx < 0) return;
   playTimelineSegment(bestIdx, 0, true);
   scrollPlayheadIntoView(tlVideos[bestIdx].start_sec);
 }
@@ -1533,46 +1753,41 @@ function jumpToInputTime() {
   if (!val) return;
   const parts = val.split(':').map(Number);
   const sec = (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
-  seekTimelineToSec(sec, true);
-  scrollPlayheadIntoView(sec);
+  if (seekTimelineToSec(sec, true)) {
+    scrollPlayheadIntoView(sec);
+  }
 }
 
 function skipSeconds(delta) {
-  if (tlCurrentIdx >= 0) {
-    const target = Math.max(0, Math.min(86399, tlCurrentSec + delta));
-    seekTimelineToSec(target, true);
-  } else if (tlVideos.length) {
-    jumpToNearestSegment();
-  }
-}
-
-function stepSegment(dir) {
   if (!tlVideos.length) return;
-  let next = tlCurrentIdx < 0 ? (dir > 0 ? 0 : tlVideos.length - 1) : (tlCurrentIdx + dir);
-  next = Math.max(0, Math.min(tlVideos.length - 1, next));
-  playTimelineSegment(next, 0, true);
-  scrollPlayheadIntoView(tlVideos[next].start_sec);
-}
-
-function renderTimelineChips() {
-  const cnt = document.getElementById('tlSegCount');
-  const box = document.getElementById('tlSegList');
-  cnt.textContent = `ช่วงเวลาที่มีคลิปในวันนี้ (${tlVideos.length} ช่วง • แตะเพื่อเปิดทันที):`;
-  if (!tlVideos.length) {
-    box.innerHTML = '';
+  if (tlCurrentIdx < 0) {
+    jumpToNearestSegment();
     return;
   }
-  box.innerHTML = tlVideos.map((s, i) => {
-    const cls = (s.category === 'alert' ? 'alert ' : '') + (i === tlCurrentIdx ? 'active' : '');
-    const tag = s.category === 'alert' ? 'คน' : '24ชม';
-    return `<button type="button" class="tl-seg-chip ${cls}" onclick="playTimelineSegment(${i},0,true);scrollPlayheadIntoView(${s.start_sec})">${tag} ${s.start_str.slice(0,5)}–${s.end_str.slice(0,5)}</button>`;
-  }).join('');
+  const target = Math.max(0, Math.min(86399, tlCurrentSec + delta));
+  if (findSegmentAt(target) >= 0) {
+    seekTimelineToSec(target, true);
+    return;
+  }
+  // Automatically cross gap into next/prev recorded segment seamlessly
+  if (delta > 0 && tlCurrentIdx + 1 < tlVideos.length) {
+    playTimelineSegment(tlCurrentIdx + 1, 0, true);
+    scrollPlayheadIntoView(tlVideos[tlCurrentIdx].start_sec);
+  } else if (delta < 0 && tlCurrentIdx > 0) {
+    const prev = tlVideos[tlCurrentIdx - 1];
+    const off = Math.max(0, (prev.end_sec - prev.start_sec) - Math.abs(delta));
+    playTimelineSegment(tlCurrentIdx - 1, off, true);
+    scrollPlayheadIntoView(prev.start_sec + off);
+  } else {
+    toast(delta > 0 ? 'ถึงจุดสิ้นสุดคลิปของวันนี้แล้ว' : 'ถึงจุดเริ่มต้นคลิปของวันนี้แล้ว');
+  }
 }
 
-// Wire up Timeline Video events & Tap-to-Seek on Track
+// Wire up Continuous Video Events, Double-Tap Fullscreen & Draggable Scrubber
 (function bindTimelineEvents() {
   const v = document.getElementById('tlVideo');
   v.addEventListener('loadedmetadata', () => {
+    v.playbackRate = tlSpeed;
     if (tlPendingOffset) {
       const po = tlPendingOffset;
       tlPendingOffset = null;
@@ -1582,31 +1797,86 @@ function renderTimelineChips() {
     }
   });
   v.addEventListener('timeupdate', () => {
-    if (tlCurrentIdx >= 0 && tlCurrentIdx < tlVideos.length) {
+    if (!tlScrubbing && tlCurrentIdx >= 0 && tlCurrentIdx < tlVideos.length) {
       const seg = tlVideos[tlCurrentIdx];
       updatePlayheadPos(seg.start_sec + (v.currentTime || 0));
     }
   });
-  v.addEventListener('play', () => bridgeKeepScreen(true));
-  v.addEventListener('pause', () => { if (currentLiveIdx < 0) bridgeKeepScreen(false); });
+  v.addEventListener('play', () => { updateTlPlayBtn(true); bridgeKeepScreen(true); });
+  v.addEventListener('pause', () => { updateTlPlayBtn(false); if (currentLiveIdx < 0) bridgeKeepScreen(false); });
   v.addEventListener('ended', () => {
-    // Seamless auto-play next segment (like real NVR 24h playback!)
+    // Seamless single-stream auto-advance across all recorded clips of the day
     if (tlCurrentIdx >= 0 && tlCurrentIdx + 1 < tlVideos.length) {
       playTimelineSegment(tlCurrentIdx + 1, 0, true);
       scrollPlayheadIntoView(tlVideos[tlCurrentIdx].start_sec);
+    } else {
+      updateTlPlayBtn(false);
+    }
+  });
+  v.addEventListener('click', () => {
+    const now = Date.now();
+    if (now - tlLastVideoTap < 340) {
+      tlLastVideoTap = 0;
+      toggleTlFullscreen();
+    } else {
+      tlLastVideoTap = now;
+      toggleTlPlayPause();
     }
   });
 
   const track = document.getElementById('tlTrack');
+  const knob = document.getElementById('tlPlayheadKnob');
+  const tip = document.getElementById('tlScrubTip');
+  const ph = document.getElementById('tlPlayhead');
+
+  function clientXToSec(clientX) {
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    return Math.floor(ratio * 86400);
+  }
+
+  // Smooth touch/mouse drag on the green scrubber knob
+  let scrubSec = 0;
+  knob.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    tlScrubbing = true;
+    knob.setPointerCapture(e.pointerId);
+    scrubSec = tlCurrentSec;
+    tip.classList.add('show');
+  });
+  knob.addEventListener('pointermove', (e) => {
+    if (!tlScrubbing) return;
+    e.preventDefault();
+    scrubSec = clientXToSec(e.clientX);
+    ph.style.left = ((scrubSec / 86400) * 100).toFixed(4) + '%';
+    const hasClip = findSegmentAt(scrubSec) >= 0;
+    tip.textContent = hasClip ? fmtSec(scrubSec) : (fmtSec(scrubSec) + ' ไม่มีคลิป');
+    tip.classList.toggle('empty', !hasClip);
+    document.getElementById('tlClock').textContent = fmtSec(scrubSec);
+    document.getElementById('tlOverlayClock').textContent = fmtSec(scrubSec);
+  });
+  function finishScrub() {
+    if (!tlScrubbing) return;
+    tlScrubbing = false;
+    tip.classList.remove('show', 'empty');
+    seekTimelineToSec(scrubSec, true);
+  }
+  knob.addEventListener('pointerup', finishScrub);
+  knob.addEventListener('pointercancel', finishScrub);
+
+  // Tap ONLY on bright recorded bars; dimmed empty zones are unclickable
   let downX = 0;
   let moved = false;
   track.addEventListener('pointerdown', (e) => { downX = e.clientX; moved = false; });
   track.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - downX) > 8) moved = true; });
   track.addEventListener('click', (e) => {
-    if (moved) return;
-    const rect = track.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const sec = Math.floor(ratio * 86400);
+    if (moved || tlScrubbing) return;
+    const sec = clientXToSec(e.clientX);
+    if (findSegmentAt(sec) < 0) {
+      // Dimmed empty period — ignore click (cannot press)
+      return;
+    }
     seekTimelineToSec(sec, true);
   });
 })();
