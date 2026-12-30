@@ -211,7 +211,7 @@ class CctvLinuxApp(tk.Tk):
         self.busy = False
         self.cards = []
 
-        self.title("CCTV & Router Monitor v1.3.0 (Linux) — ระบบตรวจจับคน บันทึก 24 ชม. และดูผ่านมือถือ")
+        self.title("CCTV & Router Monitor v1.4.0 (Linux) — ระบบตรวจจับคน บันทึก 24 ชม. และดูผ่านมือถือ")
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         self.compact = sh <= 820
@@ -241,7 +241,7 @@ class CctvLinuxApp(tk.Tk):
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        self.log("เปิดระบบ CCTV & Router Monitor v1.3.0 (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
+        self.log("เปิดระบบ CCTV & Router Monitor v1.4.0 (Linux) แล้ว — กำลังตรวจเราเตอร์และค้นหากล้องอัตโนมัติ...")
         self.after(300, self.refresh_all_async)
         self.after(600, self.start_mobile_server)
         self.after(1200, self.auto_discover_async)
@@ -315,7 +315,7 @@ class CctvLinuxApp(tk.Tk):
 
         left = tk.Frame(hdr, bg=COL_WHITE)
         left.pack(side="left", fill="y")
-        tk.Label(left, text="ระบบกล้องวงจรปิดและเราเตอร์ (Linux v1.3.0)", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
+        tk.Label(left, text="ระบบกล้องวงจรปิดและเราเตอร์ (Linux v1.4.0)", font=self.f_title, bg=COL_WHITE, fg=COL_TEXT).pack(anchor="w")
         self.lbl_sub = tk.Label(left, text="กำลังตรวจสอบสถานะ...", font=self.f_norm, bg=COL_WHITE, fg=COL_SUB)
         self.lbl_sub.pack(anchor="w")
 
@@ -953,8 +953,8 @@ class CctvLinuxApp(tk.Tk):
                 "systemctl status cctv-monitor",
             ),
             (
-                "4. อัปเดตโปรแกรม Linux เป็นเวอร์ชันล่าสุด (v1.3.0 • เก็บค่าตั้งค่าเดิมไว้ครบ):",
-                "wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.3.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run",
+                "4. อัปเดตโปรแกรม Linux เป็นเวอร์ชันล่าสุด (v1.4.0 • เก็บค่าตั้งค่าเดิมไว้ครบ):",
+                "wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.4.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run",
             ),
         ]
 

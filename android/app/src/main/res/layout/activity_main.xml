@@ -132,6 +132,7 @@
 
     <!-- Thin hairline divider + loading indicator -->
     <FrameLayout
+        android:id="@+id/headerDivider"
         android:layout_width="match_parent"
         android:layout_height="3dp"
         android:background="#1E2D45">
@@ -354,6 +355,49 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- Saved Server Profiles Switcher (Linux / Windows) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardSavedServers"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    app:cardBackgroundColor="#131C2E"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#38BDF8"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="สลับเครื่องเซิร์ฟเวอร์ที่เคยเชื่อมต่อ"
+                            android:textColor="#F8FAFC"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="แตะเพื่อสลับระหว่างเครื่อง Linux และ Windows ที่เคยเชื่อมต่อไว้ได้ทันที (กรณีอีกเครื่องปิดอยู่)"
+                            android:textColor="#94A3B8"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:id="@+id/llSavedServers"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- Server Settings & Ping Test Card -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -374,10 +418,30 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="ตั้งค่าที่อยู่เซิร์ฟเวอร์ด้วยตนเอง"
+                            android:text="เพิ่ม / แก้ไขที่อยู่เซิร์ฟเวอร์ด้วยตนเอง"
                             android:textColor="#F8FAFC"
                             android:textSize="16sp"
                             android:textStyle="bold" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilServerName"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:hint="ชื่อเครื่องเซิร์ฟเวอร์ (เช่น เครื่อง Linux / เครื่อง Windows)"
+                            android:textColorHint="#94A3B8"
+                            app:boxBackgroundColor="#0B1120"
+                            app:boxStrokeColor="#334155"
+                            app:hintTextColor="#38BDF8">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etServerName"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="text"
+                                android:textColor="#F8FAFC" />
+                        </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/tilLanIp"
@@ -570,6 +634,7 @@
 
     <!-- Bottom Navigation Divider -->
     <View
+        android:id="@+id/bottomNavDivider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="#1E2D45" />

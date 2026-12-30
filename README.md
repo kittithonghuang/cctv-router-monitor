@@ -25,9 +25,9 @@
 2. **Windows:**
    - `CCTV-Monitor-Windows-Setup.exe` — ไฟล์เดียวดับเบิลคลิกติดตั้งอัตโนมัติ (สร้างไอคอน Desktop + ตั้งค่า AI ให้อัตโนมัติ)
    - `CCTV-Monitor-Windows.zip` — ไฟล์บีบอัดสำหรับแตกไฟล์ใช้งานเอง
-3. **Linux 1-File Auto-Installer (v1.3.0):**
+3. **Linux 1-File Auto-Installer (v1.4.0):**
    - `CCTV-Monitor-Linux-Installer.run` — ไฟล์เดียวติดตั้งและอัปเดตอัตโนมัติใช้ได้ทุก Linux (`bash cctv-install.run` • เก็บค่าตั้งค่า `config.json` เดิมและข้ามการลง AI ซ้ำเมื่ออัปเดต)
-   - `cctv-monitor_1.3.0_all.deb` — ไฟล์เดียวดับเบิลคลิกติดตั้งบน Ubuntu / Debian / Linux Mint
+   - `cctv-monitor_1.4.0_all.deb` — ไฟล์เดียวดับเบิลคลิกติดตั้งบน Ubuntu / Debian / Linux Mint
    - *(มีไฟล์แตกเอง `CCTV-Monitor-Linux.tar.gz` / `.zip` ให้เลือกด้วย)*
 
 > **ศูนย์ดาวน์โหลดออนไลน์:** https://cctv-router-monitor-hub.pages.dev
@@ -42,7 +42,7 @@
 3. ดับเบิลคลิก `CctvMonitor.exe` หรือ `Start-CctvMonitor.bat`
 4. กด **ค้นหากล้องอัตโนมัติ** -> ตั้งรหัสผ่านกล้อง -> กด **แจ้งเตือน Telegram** ใส่ HTTP API Token จาก `@BotFather`
 
-### 2. บน Linux (ไฟล์เดียวติดตั้ง / อัปเดตอัตโนมัติ v1.3.0 ผ่าน Terminal)
+### 2. บน Linux (ไฟล์เดียวติดตั้ง / อัปเดตอัตโนมัติ v1.4.0 ผ่าน Terminal)
 **ขั้นเตรียมเครื่อง (กรณีเครื่องยังไม่มี `wget` หรือ `curl`):**
 ```bash
 # Ubuntu / Debian / Mint (เลือกติดตั้งตัวใดตัวหนึ่ง)
@@ -51,11 +51,11 @@ sudo apt update && sudo apt install -y curl
 ```
 **วิธีที่ 1 — ติดตั้ง/อัปเดตอัตโนมัติด้วย `wget` (แนะนำ ไม่ติดคำเตือน Snap curl):**
 ```bash
-wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.3.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run
+wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.4.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run
 ```
 **วิธีที่ 2 — ติดตั้ง/อัปเดตอัตโนมัติด้วย `curl`:**
 ```bash
-curl -fsSL https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.3.0/CCTV-Monitor-Linux-Installer.run -o cctv-install.run && bash cctv-install.run
+curl -fsSL https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.4.0/CCTV-Monitor-Linux-Installer.run -o cctv-install.run && bash cctv-install.run
 ```
 **วิธีแก้ปัญหาที่พบบ่อยบน Linux:**
 - หากขึ้น `Caution: You are using the Snap version of curl` -> ให้ใช้คำสั่ง `wget` แทน หรือเปลี่ยนเป็น `curl` ปกติด้วย `sudo snap remove curl && sudo apt update && sudo apt install -y curl`
@@ -64,5 +64,5 @@ curl -fsSL https://github.com/kittithonghuang/cctv-router-monitor/releases/downl
 หากต้องการให้รันเฝ้าระวัง 24 ชั่วโมงอัตโนมัติเมื่อเปิดเครื่อง รัน `~/CCTV-Monitor/install-service.sh` และตั้งค่าดูจากนอกบ้านด้วย `~/CCTV-Monitor/setup-vpn.sh`
 
 ### 3. แอปมือถือ Android &amp; iOS (iPhone / iPad)
-- **Android (APK v1.3.0):** ติดตั้งไฟล์ `CCTV-Monitor-Mobile.apk` จากหน้า **Releases** (หรือเปิดโฟลเดอร์ `android/` ด้วย Android Studio เพื่อบิลด์เอง) ออกแบบใหม่ด้วย **UI/UX Pro Max (OLED Dark Material 3)** พร้อมสลับ Wi-Fi/VPN อัตโนมัติ, ทดสอบเชื่อมต่อวัด ping, สลับแท็บไม่รีโหลดหน้า และเปิดจอค้างขณะดูสด
+- **Android (APK v1.4.0):** ติดตั้งไฟล์ `CCTV-Monitor-Mobile.apk` จากหน้า **Releases** (หรือเปิดโฟลเดอร์ `android/` ด้วย Android Studio เพื่อบิลด์เอง) ออกแบบใหม่ด้วย **UI/UX Pro Max (OLED Dark Material 3)** พร้อมสลับ Wi-Fi/VPN อัตโนมัติ, ทดสอบเชื่อมต่อวัด ping, สลับแท็บไม่รีโหลดหน้า และเปิดจอค้างขณะดูสด
 - **iPhone / iPad (iOS Web App / PWA — ไม่ต้องใช้ Mac):** เปิดลิงก์ `http://<IP เครื่องคอม>:8088/` ใน **Safari** → แตะปุ่มแชร์ → **เพิ่มไปยังหน้าจอโฮม (Add to Home Screen)** ได้แอปเต็มจอพร้อมดูสดและคลิปย้อนหลังทันที (รองรับ Safe Area จอ iPhone และ Tailscale VPN นอกบ้าน)
