@@ -111,7 +111,7 @@ public class MainActivity extends AppCompatActivity {
     private MaterialSwitch swAutoFailover;
     private MaterialSwitch swAutoUpdate;
     private MaterialSwitch swDarkMode;
-    private MaterialCardView cardSavedServers, cardAutoUpdate, cardVpn, cardTheme, cardQr, cardManual, cardOffline;
+    private MaterialCardView cardSavedServers, cardAutoUpdate, cardVpn, cardTheme, cardManual, cardOffline;
     private View boxCurVer, boxLatestVer;
     private TextView tvAppVersion, tvInstalledVerBox, tvLatestVerBox, tvUpdateStatus, tvUpdateProgress;
     private ProgressBar pbUpdate;
@@ -327,6 +327,15 @@ public class MainActivity extends AppCompatActivity {
         Button btnScanOffline = findViewById(R.id.btnScanOffline);
         Button btnVpnOffline = findViewById(R.id.btnVpnOffline);
         Button btnRefreshServers = findViewById(R.id.btnRefreshServers);
+        MaterialButton btnToggleManual = findViewById(R.id.btnToggleManual);
+        View llManualBody = findViewById(R.id.llManualBody);
+        if (btnToggleManual != null && llManualBody != null) {
+            btnToggleManual.setOnClickListener(v -> {
+                boolean open = llManualBody.getVisibility() != View.VISIBLE;
+                llManualBody.setVisibility(open ? View.VISIBLE : View.GONE);
+                btnToggleManual.setText(open ? "ซ่อนช่องแก้ไข IP / พอร์ต ▴" : "แก้ไข IP / พอร์ตด้วยตนเอง ▾");
+            });
+        }
         etServerName = findViewById(R.id.etServerName);
         etLanIp = findViewById(R.id.etLanIp);
         etVpnIp = findViewById(R.id.etVpnIp);
@@ -341,7 +350,6 @@ public class MainActivity extends AppCompatActivity {
         cardAutoUpdate = findViewById(R.id.cardAutoUpdate);
         cardVpn = findViewById(R.id.cardVpn);
         cardTheme = findViewById(R.id.cardTheme);
-        cardQr = findViewById(R.id.cardQr);
         cardManual = findViewById(R.id.cardManual);
         cardOffline = findViewById(R.id.cardOffline);
         boxCurVer = findViewById(R.id.boxCurVer);
@@ -615,11 +623,10 @@ public class MainActivity extends AppCompatActivity {
             btnReload.setStrokeColor(ColorStateList.valueOf(strokeDef));
         }
 
-        if (cardSavedServers != null) cardSavedServers.setCardBackgroundColor(bgCardBlue);
-        if (cardAutoUpdate != null) cardAutoUpdate.setCardBackgroundColor(bgCardGreen);
-        if (cardVpn != null) cardVpn.setCardBackgroundColor(bgCardBlue);
+        if (cardSavedServers != null) { cardSavedServers.setCardBackgroundColor(bgCard); cardSavedServers.setStrokeColor(strokeDef); }
+        if (cardAutoUpdate != null) { cardAutoUpdate.setCardBackgroundColor(bgCard); cardAutoUpdate.setStrokeColor(strokeDef); }
+        if (cardVpn != null) { cardVpn.setCardBackgroundColor(bgCard); cardVpn.setStrokeColor(strokeDef); }
         if (cardTheme != null) { cardTheme.setCardBackgroundColor(bgCard); cardTheme.setStrokeColor(strokeDef); }
-        if (cardQr != null) { cardQr.setCardBackgroundColor(bgCard); cardQr.setStrokeColor(strokeDef); }
         if (cardManual != null) { cardManual.setCardBackgroundColor(bgCard); cardManual.setStrokeColor(strokeDef); }
         if (cardOffline != null) { cardOffline.setCardBackgroundColor(bgCard); cardOffline.setStrokeColor(strokeDef); }
         int verBoxBg = Color.parseColor(dark ? "#0B1120" : "#FFFFFF");
@@ -1541,7 +1548,7 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
-        return "1.6.0";
+        return "1.6.1";
     }
 
     private void openTelegramApp(String botUrl) {

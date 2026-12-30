@@ -35,7 +35,7 @@
                 android:ellipsize="end"
                 android:includeFontPadding="true"
                 android:maxLines="1"
-                android:text="CCTV บ้าน v1.6.0"
+                android:text="CCTV บ้าน v1.6.1"
                 android:textColor="#F8FAFC"
                 android:textSize="17.5sp"
                 android:textStyle="bold" />
@@ -423,17 +423,17 @@
                 android:orientation="vertical"
                 android:paddingBottom="16dp">
 
-                <!-- 1. Prominent Saved Server Profiles Switcher (Linux / Windows) — TOP OF SCREEN -->
+                <!-- 1. Clean Saved Server Switcher (Linux / Windows with Live Status) -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardSavedServers"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
-                    app:cardBackgroundColor="#0F2138"
-                    app:cardCornerRadius="20dp"
+                    android:layout_marginBottom="12dp"
+                    app:cardBackgroundColor="#131C2E"
+                    app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
-                    app:strokeColor="#38BDF8"
-                    app:strokeWidth="2dp">
+                    app:strokeColor="#1E3A5F"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -496,10 +496,10 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:lineSpacingExtra="2dp"
-                            android:text="แตะเพื่อสลับระหว่างเครื่อง Linux และ Windows ที่เคยเชื่อมต่อไว้ได้ทันทีในปุ่มเดียว (หรือกดแถบสลับเครื่องด้านบนสุดของหน้ากล้องสด)"
-                            android:textColor="#CBD5E1"
+                            android:layout_marginTop="4dp"
+                            android:includeFontPadding="true"
+                            android:text="แตะเพื่อสลับเครื่อง Linux / Windows ที่เคยเชื่อมต่อ"
+                            android:textColor="#94A3B8"
                             android:textSize="13sp" />
 
                         <LinearLayout
@@ -511,17 +511,17 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 2. Auto-Update Card (In-App 1-Tap OTA Update without Re-Scanning QR) -->
+                <!-- 2. Clean Auto-Update Card -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardAutoUpdate"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
-                    app:cardBackgroundColor="#0F231C"
-                    app:cardCornerRadius="20dp"
+                    android:layout_marginBottom="12dp"
+                    app:cardBackgroundColor="#131C2E"
+                    app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
-                    app:strokeColor="#22C55E"
-                    app:strokeWidth="2dp">
+                    app:strokeColor="#1E2D45"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -554,7 +554,7 @@
                                 android:paddingTop="5dp"
                                 android:paddingEnd="10dp"
                                 android:paddingBottom="5dp"
-                                android:text="v1.6.0"
+                                android:text="v1.6.1"
                                 android:textColor="#86EFAC"
                                 android:textSize="12.5sp"
                                 android:textStyle="bold"
@@ -592,7 +592,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:includeFontPadding="true"
-                                    android:text="v1.6.0"
+                                    android:text="v1.6.1"
                                     android:textColor="#F8FAFC"
                                     android:textSize="16sp"
                                     android:textStyle="bold"
@@ -637,10 +637,10 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:includeFontPadding="true"
-                            android:lineSpacingExtra="3dp"
-                            android:text="อัปเดตในแอปได้ทันทีโดยไม่ต้องโหลดใหม่หรือสแกน QR ใหม่ ค่าเซิร์ฟเวอร์เดิมอยู่ครบทั้งหมด"
-                            android:textColor="#CBD5E1"
-                            android:textSize="13sp" />
+                            android:lineSpacingExtra="2dp"
+                            android:text="อัปเดตในแอปได้ทันที ค่าเซิร์ฟเวอร์เดิมอยู่ครบ"
+                            android:textColor="#94A3B8"
+                            android:textSize="12.5sp" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swAutoUpdate"
@@ -719,17 +719,17 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 2.3 Big Prominent VPN Card (For Remote Away-from-Home Viewing) -->
+                <!-- 3. Away-from-Home VPN & Quick Actions (QR + Telegram) -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardVpn"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
-                    app:cardBackgroundColor="#0C1F33"
-                    app:cardCornerRadius="20dp"
+                    android:layout_marginBottom="12dp"
+                    app:cardBackgroundColor="#131C2E"
+                    app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
-                    app:strokeColor="#38BDF8"
-                    app:strokeWidth="2dp">
+                    app:strokeColor="#1E3A5F"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -741,52 +741,100 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="true"
-                            android:text="เชื่อมต่อ VPN ดูกล้องนอกบ้าน (Tailscale)"
+                            android:text="ดูกล้องนอกบ้าน (VPN) &amp; ทางลัด"
                             android:textColor="#F8FAFC"
-                            android:textSize="17sp"
+                            android:textSize="16.5sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
+                            android:layout_marginTop="4dp"
                             android:includeFontPadding="true"
-                            android:lineSpacingExtra="3dp"
-                            android:text="กรณีออกนอกบ้านหรือใช้เน็ตมือถือ 4G/5G ให้ดาวน์โหลดและเปิดแอป Tailscale เพื่อมุด VPN กลับเข้าบ้านฟรี แล้วกดสลับเป็นโหมด VPN ดูกล้องได้ทันที"
-                            android:textColor="#CBD5E1"
-                            android:textSize="13.5sp" />
+                            android:text="ออกนอกบ้านให้เชื่อมต่อ Tailscale VPN ฟรีเพื่อมุดเข้าบ้าน"
+                            android:textColor="#94A3B8"
+                            android:textSize="13sp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenTailscale"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
+                            android:layout_marginTop="12dp"
                             android:includeFontPadding="true"
-                            android:minHeight="60dp"
-                            android:paddingTop="14dp"
-                            android:paddingBottom="14dp"
+                            android:minHeight="58dp"
+                            android:paddingTop="13dp"
+                            android:paddingBottom="13dp"
                             android:text="เชื่อมต่อ / ดาวน์โหลดแอป VPN (Tailscale)"
                             android:textColor="#082F49"
-                            android:textSize="16sp"
+                            android:textSize="15.5sp"
                             android:textStyle="bold"
                             app:backgroundTint="#38BDF8"
-                            app:cornerRadius="16dp"
+                            app:cornerRadius="15dp"
                             app:icon="@drawable/ic_shield_vpn"
                             app:iconGravity="textStart"
                             app:iconPadding="10dp"
                             app:iconSize="22dp"
                             app:iconTint="#082F49" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnScanQrBig"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:includeFontPadding="true"
+                                android:minHeight="48dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
+                                android:text="สแกน QR"
+                                android:textColor="#052E16"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                app:backgroundTint="#22C55E"
+                                app:cornerRadius="13dp"
+                                app:icon="@drawable/ic_qr_scan"
+                                app:iconGravity="textStart"
+                                app:iconTint="#052E16" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenTelegram"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:includeFontPadding="true"
+                                android:minHeight="48dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
+                                android:text="เปิด Telegram"
+                                android:textColor="#7DD3FC"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                app:backgroundTint="#0F172A"
+                                app:cornerRadius="13dp"
+                                app:icon="@drawable/ic_telegram"
+                                app:iconGravity="textStart"
+                                app:iconTint="#38BDF8"
+                                app:strokeColor="#1E3A5F"
+                                app:strokeWidth="1dp" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 2.5 Day / Night Theme Switcher Card -->
+                <!-- 4. Display Theme & Collapsible Manual Server Settings -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardTheme"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
+                    android:layout_marginBottom="12dp"
                     app:cardBackgroundColor="#131C2E"
-                    app:cardCornerRadius="20dp"
+                    app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
                     app:strokeColor="#1E2D45"
                     app:strokeWidth="1dp">
@@ -796,97 +844,37 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
                         android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="โหมดหน้าจอ (กลางวัน / กลางคืน)"
-                            android:textColor="#F8FAFC"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvThemeDesc"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="กำลังใช้โหมดกลางคืน (มืดถนอมสายตา) • ปิดสวิตช์เพื่อเปลี่ยนเป็นโหมดกลางวัน (สว่าง)"
-                            android:textColor="#94A3B8"
-                            android:textSize="13sp" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swDarkMode"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
                             android:checked="true"
+                            android:includeFontPadding="true"
                             android:minHeight="48dp"
                             android:text="โหมดกลางคืน (มืดถนอมสายตา)"
-                            android:textColor="#E2E8F0"
-                            android:textSize="14.5sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- 3. Hero QR Sync Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardQr"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
-                    app:cardBackgroundColor="#131C2E"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="#1E2D45"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="เพิ่ม / เชื่อมต่อเครื่องใหม่ด้วย QR Code"
                             android:textColor="#F8FAFC"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:textSize="15sp" />
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:lineSpacingExtra="3dp"
-                            android:text="เปิดโปรแกรมบนคอม (Windows หรือ Linux) กดปุ่ม เปิดดูบนมือถือ แล้วส่อง QR ด้านขวา ระบบจะบันทึกเพิ่มเข้าลิสต์สลับเซิร์ฟเวอร์ให้อัตโนมัติ"
-                            android:textColor="#94A3B8"
-                            android:textSize="13.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnScanQrBig"
+                            android:id="@+id/tvThemeDesc"
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
-                            android:layout_marginTop="14dp"
-                            android:text="สแกน QR Code เพิ่ม / เชื่อมต่อเครื่อง"
-                            android:textColor="#052E16"
-                            android:textSize="15sp"
-                            android:textStyle="bold"
-                            app:backgroundTint="#22C55E"
-                            app:cornerRadius="14dp"
-                            app:icon="@drawable/ic_qr_scan"
-                            app:iconGravity="textStart"
-                            app:iconTint="#052E16" />
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="ปิดสวิตช์เพื่อสลับเป็นโหมดกลางวัน (สว่าง)"
+                            android:textColor="#94A3B8"
+                            android:textSize="12.5sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Server Settings & Ping Test Card -->
+                <!-- Collapsible Manual IP / Port Card (Hidden by default to keep Settings super clean) -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardManual"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
+                    android:layout_marginBottom="12dp"
                     app:cardBackgroundColor="#131C2E"
-                    app:cardCornerRadius="20dp"
+                    app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
                     app:strokeColor="#1E2D45"
                     app:strokeWidth="1dp">
@@ -895,15 +883,29 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="18dp">
+                        android:padding="16dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnToggleManual"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="เพิ่ม / แก้ไขที่อยู่เซิร์ฟเวอร์ด้วยตนเอง"
-                            android:textColor="#F8FAFC"
-                            android:textSize="16sp"
+                            android:gravity="start|center_vertical"
+                            android:includeFontPadding="true"
+                            android:minHeight="46dp"
+                            android:paddingStart="2dp"
+                            android:paddingEnd="2dp"
+                            android:text="แก้ไข IP / พอร์ตด้วยตนเอง ▾"
+                            android:textColor="#94A3B8"
+                            android:textSize="14.5sp"
                             android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:id="@+id/llManualBody"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/tilServerName"
@@ -1032,9 +1034,13 @@
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnSaveConnect"
                                 android:layout_width="0dp"
-                                android:layout_height="52dp"
+                                android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:layout_weight="1.2"
+                                android:includeFontPadding="true"
+                                android:minHeight="50dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
                                 android:text="บันทึกและดูกล้อง"
                                 android:textColor="#FFFFFF"
                                 android:textSize="14sp"
@@ -1042,27 +1048,7 @@
                                 app:backgroundTint="#2563EB"
                                 app:cornerRadius="14dp" />
                         </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnOpenTelegram"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:includeFontPadding="true"
-                            android:minHeight="52dp"
-                            android:paddingTop="12dp"
-                            android:paddingBottom="12dp"
-                            android:text="เปิดแอป Telegram (ดูแชตแจ้งเตือน)"
-                            android:textColor="#7DD3FC"
-                            android:textSize="14.5sp"
-                            android:textStyle="bold"
-                            app:backgroundTint="#0F172A"
-                            app:cornerRadius="14dp"
-                            app:icon="@drawable/ic_telegram"
-                            app:iconGravity="textStart"
-                            app:iconTint="#38BDF8"
-                            app:strokeColor="#1E3A5F"
-                            app:strokeWidth="1dp" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
