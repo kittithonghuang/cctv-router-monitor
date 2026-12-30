@@ -292,8 +292,10 @@ class ContinuousH264Writer:
                     "-pix_fmt", "bgr24", "-s", f"{self.ew}x{self.eh}",
                     "-r", f"{max(fps, 5.0):.2f}",
                     "-i", "-",
-                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
-                    "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "28",
+                    "-g", "20", "-keyint_min", "20",
+                    "-pix_fmt", "yuv420p",
+                    "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
                     out_path,
                 ]
                 self.proc = subprocess.Popen(

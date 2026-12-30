@@ -30,7 +30,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stime
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
 _status_cache = {"ts": 0.0, "data": None}
@@ -171,7 +171,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#062B1E" id="metaThemeColor">
+<meta name="theme-color" content="#111827" id="metaThemeColor">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CCTV บ้าน">
@@ -181,30 +181,30 @@ MOBILE_HTML = r"""<!DOCTYPE html>
 <title>CCTV บ้าน — ดูกล้องสด &amp; คลิปย้อนหลัง</title>
 <style>
   :root {
-    /* Night Mode: OLED Deep Emerald Green + Warm Amber Highlight (Zero conflicting blue) */
-    --bg: #050E0B;
-    --surface: #062B1E;
-    --nav-bg: #062B1E;
-    --nav-ink: #F0FDF4;
-    --nav-sub: #A7F3D0;
-    --nav-active: #4ADE80;
-    --nav-inactive: #86A998;
-    --card: #0B1A15;
-    --card-elev: #0E291F;
-    --ink: #F0FDF4;
-    --sub: #A7C4B5;
-    --line: #164E38;
-    --line-strong: #1D6448;
-    --accent: #22C55E;
-    --accent-ink: #052E16;
-    --accent-soft: rgba(34, 197, 94, 0.16);
-    --blue: #22C55E;
-    --blue-ink: #052E16;
-    --blue-soft: rgba(34, 197, 94, 0.16);
-    --sky: #FBBF24;
-    --playhead: #FBBF24;
+    /* True Dark Mode (Midnight Slate) + Unified Security Blue Accent */
+    --bg: #0B1120;
+    --surface: #111827;
+    --nav-bg: #111827;
+    --nav-ink: #F8FAFC;
+    --nav-sub: #94A3B8;
+    --nav-active: #38BDF8;
+    --nav-inactive: #94A3B8;
+    --card: #162032;
+    --card-elev: #1E293B;
+    --ink: #F8FAFC;
+    --sub: #94A3B8;
+    --line: #1E293B;
+    --line-strong: #334155;
+    --accent: #0284C7;
+    --accent-ink: #FFFFFF;
+    --accent-soft: rgba(56, 189, 248, 0.16);
+    --blue: #0284C7;
+    --blue-ink: #FFFFFF;
+    --blue-soft: rgba(56, 189, 248, 0.16);
+    --sky: #38BDF8;
+    --playhead: #F59E0B;
     --playhead-ink: #1C1917;
-    --teal: #10B981;
+    --teal: #0EA5E9;
     --red: #EF4444;
     --red-soft: rgba(239, 68, 68, 0.16);
     --amber: #F59E0B;
@@ -213,24 +213,24 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     --radius-sm: 10px;
   }
   html[data-theme="light"] {
-    /* Light Mode: Security Sky Blue Top/Bottom Nav & Buttons + Crisp White/Orange-Amber Contrast */
-    --bg: #F0F9FF;
+    /* True Light Mode (Crisp Neutral Light) + Exact Same Security Blue Accent */
+    --bg: #F1F5F9;
     --surface: #FFFFFF;
-    --nav-bg: #0369A1;
-    --nav-ink: #FFFFFF;
-    --nav-sub: #E0F2FE;
-    --nav-active: #FFFFFF;
-    --nav-inactive: #BAE6FD;
+    --nav-bg: #FFFFFF;
+    --nav-ink: #0F172A;
+    --nav-sub: #475569;
+    --nav-active: #0284C7;
+    --nav-inactive: #64748B;
     --card: #FFFFFF;
-    --card-elev: #E0F2FE;
-    --ink: #0C4A6E;
+    --card-elev: #F8FAFC;
+    --ink: #0F172A;
     --sub: #475569;
-    --line: #BAE6FD;
-    --line-strong: #7DD3FC;
-    --accent: #0275B8;
+    --line: #E2E8F0;
+    --line-strong: #CBD5E1;
+    --accent: #0284C7;
     --accent-ink: #FFFFFF;
     --accent-soft: #E0F2FE;
-    --blue: #0275B8;
+    --blue: #0284C7;
     --blue-ink: #FFFFFF;
     --blue-soft: #E0F2FE;
     --sky: #0369A1;
@@ -238,23 +238,23 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     --playhead-ink: #FFFFFF;
     --red-soft: #FEE2E2;
   }
-  html[data-theme="light"] .tl-scroller { background: #F0F9FF; border-color: #7DD3FC; }
-  html[data-theme="light"] .tl-ticks { border-bottom-color: #BAE6FD; }
-  html[data-theme="light"] .tl-tick { border-left-color: #7DD3FC; color: #0369A1; }
-  html[data-theme="light"] .tl-tick-minor { border-left-color: rgba(125, 211, 252, 0.65); }
+  html[data-theme="light"] .tl-scroller { background: #F8FAFC; border-color: #CBD5E1; }
+  html[data-theme="light"] .tl-ticks { border-bottom-color: #CBD5E1; }
+  html[data-theme="light"] .tl-tick { border-left-color: #CBD5E1; color: #334155; }
+  html[data-theme="light"] .tl-tick-minor { border-left-color: rgba(148, 163, 184, 0.45); }
   html[data-theme="light"] .tl-bars {
     background: repeating-linear-gradient(
       -45deg,
-      rgba(148, 163, 184, 0.16),
-      rgba(148, 163, 184, 0.16) 6px,
-      rgba(224, 242, 254, 0.65) 6px,
-      rgba(224, 242, 254, 0.65) 12px
+      rgba(148, 163, 184, 0.14),
+      rgba(148, 163, 184, 0.14) 6px,
+      rgba(226, 232, 240, 0.55) 6px,
+      rgba(226, 232, 240, 0.55) 12px
     );
   }
   html[data-theme="light"] .tl-bar-cont {
-    background: linear-gradient(180deg, #0EA5E9 0%, #0369A1 100%);
-    border-color: rgba(2, 132, 199, 0.9);
-    box-shadow: 0 0 8px rgba(3, 105, 161, 0.35);
+    background: linear-gradient(180deg, #0EA5E9 0%, #0284C7 100%);
+    border-color: #0369A1;
+    box-shadow: 0 0 8px rgba(2, 132, 199, 0.30);
   }
   html[data-theme="light"] .tl-hr-btn:disabled {
     opacity: 0.34; border-color: #CBD5E1; background: #E2E8F0; color: #94A3B8;
@@ -531,6 +531,25 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     color: #94A3B8; text-align: center; padding: 18px; font-size: 13.5px;
     display: flex; flex-direction: column; align-items: center; gap: 10px;
   }
+  .tl-center-play {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 60px; height: 60px; border-radius: 50%; z-index: 5;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    background: rgba(2, 132, 199, 0.88); color: #FFFFFF;
+    display: none; align-items: center; justify-content: center;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  }
+  .tl-center-play.show { display: flex; }
+  .empty-group {
+    background: var(--card); border: 1px dashed var(--line-strong); border-radius: var(--radius-md);
+    padding: 10px 14px; color: var(--sub); font-size: 13px;
+  }
+  .empty-group summary {
+    cursor: pointer; font-weight: 700; color: var(--sub); list-style: none;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .empty-group summary::-webkit-details-marker { display: none; }
+  .empty-group-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 
   /* Unified Continuous Playback Transport Bar */
   .tl-transport {
@@ -581,60 +600,60 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   /* Interactive 24h Scrubber with Dimmed Unclickable Empty Zones */
   .tl-scroller {
     position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    background: #04110C; border: 1px solid var(--line-strong); border-radius: 14px;
+    background: #0F172A; border: 1px solid var(--line-strong); border-radius: 14px;
     padding: 8px 0 10px; touch-action: pan-x;
   }
   .tl-track {
-    position: relative; height: 84px; user-select: none; -webkit-user-select: none;
+    position: relative; height: 86px; user-select: none; -webkit-user-select: none;
   }
   .tl-ticks {
     position: absolute; top: 0; left: 0; right: 0; height: 24px;
-    border-bottom: 1px solid #164E38; pointer-events: none; overflow: hidden;
+    border-bottom: 1px solid #334155; pointer-events: none; overflow: hidden;
   }
   .tl-tick {
-    position: absolute; top: 0; bottom: 0; border-left: 1px solid #1D6448;
+    position: absolute; top: 0; bottom: 0; border-left: 1px solid #334155;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px; font-weight: 600; color: #A7C4B5;
+    font-size: 11px; font-weight: 600; color: #94A3B8;
     padding-left: 5px; line-height: 22px; white-space: nowrap;
   }
   .tl-tick-minor {
-    position: absolute; top: 14px; bottom: 0; border-left: 1px solid rgba(29, 100, 72, 0.55);
+    position: absolute; top: 14px; bottom: 0; border-left: 1px solid rgba(100, 116, 139, 0.45);
     pointer-events: none;
   }
   .tl-bars {
-    position: absolute; top: 26px; left: 0; right: 0; height: 48px;
+    position: absolute; top: 26px; left: 0; right: 0; height: 50px;
     /* Dimmed hatched background = no footage (disabled / unclickable) */
     background: repeating-linear-gradient(
       -45deg,
-      rgba(22, 78, 56, 0.22),
-      rgba(22, 78, 56, 0.22) 6px,
-      rgba(6, 43, 30, 0.35) 6px,
-      rgba(6, 43, 30, 0.35) 12px
+      rgba(51, 65, 85, 0.25),
+      rgba(51, 65, 85, 0.25) 6px,
+      rgba(15, 23, 42, 0.45) 6px,
+      rgba(15, 23, 42, 0.45) 12px
     );
     cursor: not-allowed;
   }
   .tl-bar-cont {
-    position: absolute; top: 6px; height: 36px; min-width: 5px;
-    background: linear-gradient(180deg, #34D399 0%, #059669 100%);
-    border-radius: 4px; border: 1px solid rgba(110, 231, 183, 0.9);
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.35);
+    position: absolute; top: 7px; height: 36px; min-width: 6px;
+    background: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%);
+    border-radius: 4px; border: 1px solid rgba(125, 211, 252, 0.9);
+    box-shadow: 0 0 8px rgba(14, 165, 233, 0.35);
     cursor: pointer;
   }
   .tl-bar-alert {
-    position: absolute; top: 2px; height: 44px; min-width: 6px;
+    position: absolute; top: 2px; height: 46px; min-width: 6px;
     background: linear-gradient(180deg, #F87171 0%, #DC2626 100%);
     border-radius: 4px; border: 1px solid #FCA5A5;
     box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
     cursor: pointer; z-index: 2;
   }
   .tl-playhead {
-    position: absolute; top: 0; bottom: 0; width: 3px;
+    position: absolute; top: 24px; bottom: 0; width: 3px;
     background: var(--playhead); z-index: 8; pointer-events: none;
     box-shadow: 0 0 10px rgba(245, 158, 11, 0.85);
   }
   .tl-playhead-knob {
-    position: absolute; top: -4px; left: -14px;
-    width: 30px; height: 24px; border-radius: 999px;
+    position: absolute; top: 14px; left: -13px;
+    width: 28px; height: 24px; border-radius: 999px;
     background: var(--playhead); border: 2px solid var(--playhead-ink);
     display: flex; align-items: center; justify-content: center;
     pointer-events: auto; cursor: grab; touch-action: none;
@@ -672,7 +691,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   }
   html[data-theme="light"] .tl-hr-btn { color: #0369A1; background: rgba(14, 165, 233, 0.12); }
   .tl-hr-btn.has-alert { border-color: rgba(239, 68, 68, 0.75); background: rgba(239, 68, 68, 0.16); }
-  .tl-hr-btn.active { background: #22C55E; color: #052E16; border-color: #4ADE80; }
+  .tl-hr-btn.active { background: #0284C7; color: #FFFFFF; border-color: #38BDF8; }
   .tl-hr-btn:disabled {
     opacity: 0.22; border-color: transparent; background: rgba(30, 41, 59, 0.32);
     color: #64748B; cursor: not-allowed; pointer-events: none;
@@ -838,7 +857,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   .spinner {
     width: 34px; height: 34px; border-radius: 50%;
     border: 3px solid rgba(148, 163, 184, 0.28);
-    border-top-color: #22C55E;
+    border-top-color: #38BDF8;
     animation: spin 0.8s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -894,8 +913,8 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     display: flex; align-items: center; justify-content: center;
     transition: border-color 140ms ease, opacity 140ms ease;
   }
-  .joy-zone.active { border-color: var(--accent); box-shadow: inset 0 0 22px rgba(34, 197, 94, 0.18), 0 0 12px rgba(34, 197, 94, 0.22); }
-  html[data-theme="light"] .joy-zone.active { box-shadow: inset 0 0 22px rgba(2, 117, 184, 0.16), 0 0 12px rgba(2, 117, 184, 0.22); }
+  .joy-zone.active { border-color: var(--sky); box-shadow: inset 0 0 22px rgba(56, 189, 248, 0.18), 0 0 12px rgba(56, 189, 248, 0.24); }
+  html[data-theme="light"] .joy-zone.active { box-shadow: inset 0 0 22px rgba(2, 132, 199, 0.16), 0 0 12px rgba(2, 132, 199, 0.22); }
   .joy-zone.locked { border-color: var(--amber); opacity: 0.72; }
   .joy-ring {
     position: absolute; inset: 14px; border-radius: 50%;
@@ -1043,6 +1062,9 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     <div class="tl-stage" id="tlStage">
       <video id="tlVideo" playsinline webkit-playsinline preload="auto" poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%23020617'/%3E%3C/svg%3E"></video>
       <div class="tl-overlay-clock" id="tlOverlayClock">--:--:--</div>
+      <button type="button" class="tl-center-play" id="tlCenterPlay" onclick="toggleTlPlayPause()" aria-label="กดเล่นวิดีโอย้อนหลัง">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 21 12 7 20 7 4"/></svg>
+      </button>
       <button type="button" class="tl-fs-exit" onclick="setTlFullscreen(false)">ออกเต็มจอ</button>
       <div class="tl-empty-stage" id="tlEmpty">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -1068,7 +1090,10 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     </div>
 
     <div class="tl-zoom-row">
-      <span style="font-size:12px;font-weight:700;color:var(--sub)">แถบเวลา (ลากเลื่อนได้)</span>
+      <div class="tl-legend">
+        <span><i class="lg-box" style="background:#0EA5E9"></i>บันทึก 24 ชม.</span>
+        <span><i class="lg-box" style="background:#EF4444"></i>พบคน</span>
+      </div>
       <div class="tl-zoom-btns" role="group" aria-label="ขยายแถบเวลา">
         <button type="button" class="z-btn active" onclick="setTlZoom(1, this)">24 ชม.</button>
         <button type="button" class="z-btn" onclick="setTlZoom(4, this)">6 ชม.</button>
@@ -1088,6 +1113,12 @@ MOBILE_HTML = r"""<!DOCTYPE html>
         </div>
       </div>
     </div>
+
+    <div class="tl-hours-title">
+      <span>ข้ามไปชั่วโมงที่มีบันทึก</span>
+      <span id="tlRecordedSummary">กำลังโหลด...</span>
+    </div>
+    <div class="tl-hours-grid" id="tlHoursGrid"></div>
   </div>
 
   <!-- Person Detection Alerts (Separated Video vs Photo inside Alert Category) -->
@@ -1122,7 +1153,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
       <span class="live-pill" id="vLivePill"><span class="dot"></span>LIVE</span>
       <div class="vtitle" id="vTitle">ภาพสด</div>
     </div>
-    <button type="button" class="icon-btn" onclick="closeViewer()" aria-label="ปิดหน้าต่างแสดงผล" style="background:rgba(255,255,255,0.14);color:var(--nav-ink);border-color:rgba(255,255,255,0.3)">
+    <button type="button" class="icon-btn" onclick="closeViewer()" aria-label="ปิดหน้าต่างแสดงผล" style="background:var(--card-elev);color:var(--ink);border-color:var(--line-strong)">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
       <span>ปิด</span>
     </button>
@@ -1202,7 +1233,7 @@ if (IS_IN_APP) {
 
 function syncMetaThemeColor(mode) {
   const m = document.getElementById('metaThemeColor');
-  if (m) m.setAttribute('content', mode === 'light' ? '#0369A1' : '#062B1E');
+  if (m) m.setAttribute('content', mode === 'light' ? '#FFFFFF' : '#111827');
 }
 
 // Theme persistence (OLED Emerald Dark default, Security Sky Blue Light toggle synced with Android App)
@@ -1237,7 +1268,7 @@ function toggleTheme() {
   syncMetaThemeColor(next);
   try { localStorage.setItem('cctv_mobile_theme', next); } catch (e) {}
   try { if (window.AndroidBridge && window.AndroidBridge.setTheme) window.AndroidBridge.setTheme(next); } catch (e) {}
-  toast(next === 'dark' ? 'โหมดกลางคืน (ธีมสีเขียวเข้มถนอมสายตา)' : 'โหมดกลางวัน (ธีมสีฟ้าสว่างคมชัด)');
+  toast(next === 'dark' ? 'เปลี่ยนเป็นโหมดมืด (Dark Mode)' : 'เปลี่ยนเป็นโหมดสว่าง (Light Mode)');
 }
 
 // Detect iOS Safari (not standalone) to offer 1-tap Add to Home Screen tip
@@ -1331,6 +1362,7 @@ function setRecFilter(cat, btn) {
 // Resilient Live Stream Viewer with auto-reconnect, double-tap fullscreen & clean teardown
 let liveSessionId = 0;
 let liveRetryTimer = null;
+let liveReadyPoll = null;
 let currentLiveIdx = -1;
 let currentLiveName = '';
 let isLiveFs = false;
@@ -1384,6 +1416,7 @@ function openLive(idx, name, startFullscreen) {
   liveSessionId++;
   const sid = liveSessionId;
   clearTimeout(liveRetryTimer);
+  clearInterval(liveReadyPoll);
   currentLiveIdx = idx;
   currentLiveName = name;
 
@@ -1405,6 +1438,7 @@ function openLive(idx, name, startFullscreen) {
 
   const img = document.createElement('img');
   img.alt = 'Live ' + name;
+  img.style.background = `#000 url('/snapshot/${idx}?t=${Date.now()}') center/contain no-repeat`;
   img.addEventListener('click', () => {
     const now = Date.now();
     if (now - lastTapViewer < 350) {
@@ -1417,26 +1451,41 @@ function openLive(idx, name, startFullscreen) {
   vbody.appendChild(img);
 
   let retries = 0;
+  function hideLoaderIfReady() {
+    if (sid !== liveSessionId) { clearInterval(liveReadyPoll); return; }
+    if (img.naturalWidth > 0) {
+      retries = 0;
+      loader.classList.remove('show');
+      img.style.background = '#000';
+      clearInterval(liveReadyPoll);
+    }
+  }
   function startStream() {
     if (sid !== liveSessionId) return;
+    clearInterval(liveReadyPoll);
     loaderTxt.textContent = retries === 0 ? 'กำลังเปิดสัญญาณภาพสด...' : `สัญญาณสะดุด กำลังเชื่อมต่อใหม่ (${retries}/5)...`;
     loader.classList.add('show');
     img.src = `/stream/${idx}?t=${Date.now()}`;
+    // Android WebView MJPEG streams often don't fire img.onload until close — detect first frame via naturalWidth!
+    liveReadyPoll = setInterval(hideLoaderIfReady, 120);
   }
   img.onload = () => {
     if (sid !== liveSessionId) return;
     retries = 0;
     loader.classList.remove('show');
+    img.style.background = '#000';
+    clearInterval(liveReadyPoll);
   };
   img.onerror = () => {
     if (sid !== liveSessionId) return;
+    clearInterval(liveReadyPoll);
     if (retries < 5) {
       retries++;
       loaderTxt.textContent = `กำลังลองเชื่อมต่อใหม่อัตโนมัติ (${retries}/5)...`;
       loader.classList.add('show');
       liveRetryTimer = setTimeout(startStream, Math.min(4000, 900 * retries));
     } else {
-      loaderTxt.textContent = 'ไม่สามารถรับสัญญาณภาพสดได้ กดปุ่ม "เชื่อมใหม่" ด้านล่างเพื่อลองอีกครั้ง';
+      loaderTxt.textContent = 'ไม่สามารถรับสัญญาณภาพสดได้ กดปุ่ม "รีเฟรช" ด้านล่างเพื่อลองอีกครั้ง';
       loader.classList.add('show');
     }
   };
@@ -1771,6 +1820,7 @@ function openMedia(url, name, isVid) {
 function closeViewer() {
   liveSessionId++;
   clearTimeout(liveRetryTimer);
+  clearInterval(liveReadyPoll);
   if (currentLiveIdx >= 0) {
     try { sendPtzAction('stop'); } catch (e) {}
   }
@@ -1843,16 +1893,19 @@ async function loadStatus(forceSnap) {
     const svgHist = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
     const svgOff = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m2 2 20 20"/><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="m23 7-7 5 7 5V7Z"/></svg>`;
 
-    document.getElementById('camList').innerHTML = d.cameras.map((c, i) => {
+    const activeCards = [];
+    const emptyCards = [];
+    d.cameras.forEach((c, i) => {
       const safeName = (c.name || ('กล้อง ' + (i + 1))).replace(/'/g, '');
       if (!c.ip) {
-        return `<div class="empty-card">
+        emptyCards.push(`<div class="empty-card">
           <div>
-            <div style="font-weight:700;font-size:14.5px">${safeName}</div>
+            <div style="font-weight:700;font-size:14px">${safeName}</div>
             <div style="font-size:12px;color:var(--sub)">รอเสียบสาย LAN เพิ่มกล้อง</div>
           </div>
           <span class="empty-pill">ว่าง</span>
-        </div>`;
+        </div>`);
+        return;
       }
       const preview = c.online
         ? `<img src="/snapshot/${i}?t=${tq}" onerror="this.style.display='none'" alt="${safeName}">
@@ -1860,8 +1913,8 @@ async function loadStatus(forceSnap) {
            <div class="play-fab" aria-hidden="true">${svgPlay}</div>`
         : `<div class="placeholder">${svgOff}<span>ไม่พบสัญญาณจากกล้อง (${c.ip})<br>เช็กปลั๊กไฟหรือสาย LAN</span></div>
            <span class="cam-badge b-off"><span class="dot"></span> ออฟไลน์</span>`;
-      return `<article class="cam-card">
-        <div class="cam-preview" role="button" tabindex="0" onclick="handleCardPreviewClick(${i},'${safeName}',${c.online})" aria-label="เปิดดูภาพสด ${safeName} (แตะ 2 ครั้งเพื่อเต็มจอ)">${preview}</div>
+      activeCards.push(`<article class="cam-card">
+        <div class="cam-preview" role="button" tabindex="0" onclick="handleCardPreviewClick(${i},'${safeName}',${c.online})" aria-label="เปิดดูภาพสดและจอยคุม ${safeName}">${preview}</div>
         <div class="cam-body">
           <div class="cam-head">
             <div class="cam-name">${safeName}</div>
@@ -1869,8 +1922,8 @@ async function loadStatus(forceSnap) {
           </div>
           <div class="actions">
             <button type="button" class="btn btn-primary" ${c.online ? '' : 'disabled'} onclick="openLive(${i},'${safeName}',false)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-              <span>ดูภาพสด</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+              <span>ดูภาพสด • จอยคุม</span>
             </button>
             <button type="button" class="btn btn-secondary" onclick="openTimelineForCam(${i})">
               ${svgHist}
@@ -1878,8 +1931,12 @@ async function loadStatus(forceSnap) {
             </button>
           </div>
         </div>
-      </article>`;
-    }).join('');
+      </article>`);
+    });
+    const emptyBlock = emptyCards.length
+      ? `<details class="empty-group"><summary><span>ช่องกล้องว่าง (${emptyCards.length} ช่องสำหรับต่อสาย LAN เพิ่ม)</span><span>แตะดู</span></summary><div class="empty-group-list">${emptyCards.join('')}</div></details>`
+      : '';
+    document.getElementById('camList').innerHTML = activeCards.join('') + emptyBlock;
   } catch (e) {
     document.getElementById('hdrSub').textContent = 'กำลังลองเชื่อมต่อใหม่...';
   } finally {
@@ -2002,6 +2059,8 @@ function setTlZoom(z, btn) {
 function updateTlPlayBtn(playing) {
   const lbl = document.getElementById('tlPlayLabel');
   const ic = document.getElementById('tlPlayIcon');
+  const cp = document.getElementById('tlCenterPlay');
+  if (cp) cp.classList.toggle('show', !playing && tlVideos.length > 0 && tlCurrentIdx >= 0);
   if (!lbl || !ic) return;
   if (playing) {
     lbl.textContent = 'หยุด';
@@ -2136,23 +2195,24 @@ function renderHourMatrix() {
     const hEnd = hStart + 3599;
     let firstSeg = -1;
     let hasAlert = false;
+    let hasCont = false;
     for (let i = 0; i < tlVideos.length; i++) {
       const s = tlVideos[i];
       if (s.end_sec >= hStart && s.start_sec <= hEnd) {
         if (firstSeg < 0) firstSeg = i;
         if (s.category === 'alert') hasAlert = true;
+        else hasCont = true;
       }
     }
-    const hh = String(h).padStart(2, '0');
     if (firstSeg >= 0) {
       recordedHours++;
+      const hh = String(h).padStart(2, '0');
+      const tag = hasAlert && !hasCont ? ' พบคน' : '';
       const cls = (hasAlert ? 'has-alert ' : '') + (h === activeHour && tlCurrentIdx >= 0 ? 'active' : '');
-      html += `<button type="button" class="tl-hr-btn ${cls}" onclick="jumpToHour(${h})">${hh}:00</button>`;
-    } else {
-      html += `<button type="button" class="tl-hr-btn" disabled aria-disabled="true">${hh}:00</button>`;
+      html += `<button type="button" class="tl-hr-btn ${cls}" onclick="jumpToHour(${h})">${hh}:00${tag}</button>`;
     }
   }
-  box.innerHTML = html;
+  box.innerHTML = html || '<span style="font-size:12px;color:var(--sub)">ยังไม่มีช่วงเวลาที่บันทึกในวันนี้</span>';
   if (sum) sum.textContent = recordedHours > 0 ? `มีบันทึก ${recordedHours} ชม.` : 'ยังไม่มีบันทึก';
 }
 
@@ -2274,8 +2334,9 @@ function playTimelineSegment(idx, offsetSec, autoPlay) {
   } else {
     tlPendingOffset = { offset: offsetSec, play: !!autoPlay };
     v.dataset.url = seg.url;
-    v.src = seg.url + (offsetSec > 0 ? `#t=${offsetSec.toFixed(1)}` : '#t=0.1');
+    v.src = seg.url + (offsetSec > 0 ? `#t=${offsetSec.toFixed(1)}` : '#t=0.5');
     v.load();
+    updateTlPlayBtn(false);
   }
 }
 
@@ -2342,6 +2403,20 @@ function skipSeconds(delta) {
   });
   v.addEventListener('play', () => { updateTlPlayBtn(true); bridgeKeepScreen(true); });
   v.addEventListener('pause', () => { updateTlPlayBtn(false); if (currentLiveIdx < 0) bridgeKeepScreen(false); });
+  v.addEventListener('error', () => {
+    // Auto-skip an unplayable/partial clip instead of freezing on a black frame
+    if (tlCurrentIdx > 0 && tlVideos.length > 1) {
+      const prevIdx = tlCurrentIdx - 1;
+      tlVideos.splice(tlCurrentIdx, 1);
+      tlCurrentIdx = -1;
+      renderTimelineTrack(false);
+      renderHourMatrix();
+      playTimelineSegment(Math.min(prevIdx, tlVideos.length - 1), 0, false);
+      scrollPlayheadIntoView(tlVideos[Math.min(prevIdx, tlVideos.length - 1)].start_sec);
+    } else {
+      updateTlPlayBtn(false);
+    }
+  });
   v.addEventListener('ended', () => {
     // Seamless single-stream auto-advance across all recorded clips of the day
     if (tlCurrentIdx >= 0 && tlCurrentIdx + 1 < tlVideos.length) {
@@ -2446,6 +2521,26 @@ setInterval(() => {
 </html>"""
 
 
+def is_mp4_playable(fp: str) -> bool:
+    """Fast check (<0.2ms) that an MP4 has a valid moov atom so incomplete files never show black screens."""
+    try:
+        sz = os.path.getsize(fp)
+        if sz < 1024:
+            return False
+        with open(fp, "rb") as f:
+            head = f.read(min(65536, sz))
+            if b"moov" in head:
+                return True
+            if sz > 65536:
+                f.seek(max(0, sz - 65536))
+                tail = f.read(65536)
+                if b"moov" in tail:
+                    return True
+        return False
+    except OSError:
+        return False
+
+
 def parse_recording_meta(fp, rel, st):
     fn = os.path.basename(fp)
     parts = rel.split("/")
@@ -2496,6 +2591,10 @@ def parse_recording_meta(fp, rel, st):
         end_sec = 86400
     if end_sec == start_sec:
         end_sec = min(86400, start_sec + 10)
+    # If continuous segment is actively recording right now, clamp end_sec to current real mtime
+    if cat == "continuous" and mtime_dt.strftime("%Y-%m-%d") == date_str and (time.time() - st.st_mtime) < 25.0:
+        if start_sec < mtime_sec < end_sec:
+            end_sec = max(start_sec + 5, mtime_sec)
 
     def _fmt(sec):
         sec = max(0, min(86399, int(sec)))
@@ -3005,8 +3104,8 @@ class MobileHandler(BaseHTTPRequestHandler):
                 "short_name": "CCTV บ้าน",
                 "start_url": "/",
                 "display": "standalone",
-                "background_color": "#050E0B",
-                "theme_color": "#062B1E",
+                "background_color": "#0B1120",
+                "theme_color": "#111827",
                 "icons": [{"src": "/icon.png", "sizes": "192x192", "type": "image/png"}],
             })
             return
@@ -3077,6 +3176,8 @@ class MobileHandler(BaseHTTPRequestHandler):
                         continue
                     if st.st_size < 128:
                         continue
+                    if fn.lower().endswith(".mp4") and not is_mp4_playable(fp):
+                        continue
                     ent = parse_recording_meta(fp, rel, st)
                     dates_set.add(ent["date"])
                     all_entries.append(ent)
@@ -3127,6 +3228,8 @@ class MobileHandler(BaseHTTPRequestHandler):
                     except OSError:
                         continue
                     if st.st_size < 128:
+                        continue
+                    if fn.lower().endswith(".mp4") and not is_mp4_playable(fp):
                         continue
                     ent = parse_recording_meta(fp, rel, st)
                     cam_idx = ent["cam"]
@@ -3285,11 +3388,6 @@ class MobileHandler(BaseHTTPRequestHandler):
             if idx < 0 or idx >= len(cfg.get("Cameras", [])):
                 self.send_error(404)
                 return
-            cap, first, _, _ = ai_worker.resolve_camera_stream(cfg["Cameras"][idx], CONFIG_PATH, idx)
-            if cap is None:
-                self.send_error(503, "Camera offline")
-                return
-            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             self.send_response(200)
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
@@ -3297,6 +3395,32 @@ class MobileHandler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.send_header("Connection", "close")
             self.end_headers()
+            try:
+                self.wfile.write(b"--frame\r\n")
+                self.wfile.flush()
+            except Exception:
+                return
+            # Instant Frame 0 with closing boundary so Chromium WebView paints immediately (<0.1s)!
+            live_jpg = os.path.join(SCRIPT_DIR, "logs", f"cam{idx + 1}_live.jpg")
+            try:
+                if os.path.isfile(live_jpg) and (time.time() - os.path.getmtime(live_jpg)) < 12.0:
+                    with open(live_jpg, "rb") as f:
+                        init_jpg = f.read()
+                    if init_jpg:
+                        self.wfile.write(
+                            b"Content-Type: image/jpeg\r\nContent-Length: "
+                            + str(len(init_jpg)).encode()
+                            + b"\r\n\r\n"
+                            + init_jpg
+                            + b"\r\n--frame\r\n"
+                        )
+                        self.wfile.flush()
+            except Exception:
+                pass
+            cap, first, _, _ = ai_worker.resolve_camera_stream(cfg["Cameras"][idx], CONFIG_PATH, idx)
+            if cap is None:
+                return
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             frame = first
             try:
                 while True:
@@ -3307,11 +3431,11 @@ class MobileHandler(BaseHTTPRequestHandler):
                     if ok_enc:
                         data = jpg.tobytes()
                         self.wfile.write(
-                            b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                            b"Content-Type: image/jpeg\r\nContent-Length: "
                             + str(len(data)).encode()
                             + b"\r\n\r\n"
                             + data
-                            + b"\r\n"
+                            + b"\r\n--frame\r\n"
                         )
                         self.wfile.flush()
                     t_next = time.time() + 0.14

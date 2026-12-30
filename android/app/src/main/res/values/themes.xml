@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.CCTVMonitor" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#22C55E</item>
-        <item name="colorOnPrimary">#052E16</item>
+        <item name="colorPrimary">#0284C7</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">#F59E0B</item>
-        <item name="colorSurface">#050E0B</item>
-        <item name="colorOnSurface">#F0FDF4</item>
-        <item name="android:windowBackground">#050E0B</item>
-        <item name="android:statusBarColor">#062B1E</item>
-        <item name="android:navigationBarColor">#062B1E</item>
+        <item name="colorSurface">#0B1120</item>
+        <item name="colorOnSurface">#F8FAFC</item>
+        <item name="android:windowBackground">#0B1120</item>
+        <item name="android:statusBarColor">#111827</item>
+        <item name="android:navigationBarColor">#111827</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
