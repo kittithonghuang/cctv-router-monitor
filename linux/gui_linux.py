@@ -970,10 +970,10 @@ class CctvLinuxApp(tk.Tk):
         d.title("VPN เข้าบ้าน (Tailscale) และรันอัตโนมัติ 24 ชม.")
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
-        dw = min(740, max(580, sw - 60))
-        dh = min(470, max(380, sh - 100))
+        dw = min(780, max(620, sw - 60))
+        dh = min(435, max(350, sh - 100))
         d.geometry(f"{dw}x{dh}")
-        d.minsize(560, 360)
+        d.minsize(600, 340)
         d.configure(bg=COL_WHITE)
         d.transient(self)
         d.grab_set()
@@ -989,14 +989,14 @@ class CctvLinuxApp(tk.Tk):
 
         tk.Label(
             wrap,
-            text="คำสั่งสำหรับเครื่อง Linux (คลุมดำคัดลอก หรือกดปุ่ม 'คัดลอก' ไปวางใน Terminal ได้ทันที):",
+            text="คำสั่งสำหรับเครื่อง Linux (กดปุ่ม 'รันอัตโนมัติ' หรือ 'คัดลอก' ไปวางใน Terminal ได้ทันที):",
             bg=COL_WHITE,
             fg=COL_TEXT,
             font=self.f_bold,
             anchor="w",
-        ).pack(fill="x", pady=(0, 8))
+        ).pack(fill="x", pady=(0, 6))
 
-        lbl_copied = tk.Label(wrap, text="เคล็ดลับ: ใน Terminal กด Ctrl+Shift+V เพื่อวางคำสั่งแล้วกด Enter", bg=COL_WHITE, fg=COL_SUB, font=self.f_norm, anchor="w")
+        lbl_copied = tk.Label(wrap, text="เคล็ดลับ: กด 'รันอัตโนมัติ' เพื่อเปิด Terminal และเริ่มรันให้ทันที (หรือคัดลอกวางด้วย Ctrl+Shift+V)", bg=COL_WHITE, fg=COL_SUB, font=self.f_norm, anchor="w")
         lbl_copied.pack(fill="x", pady=(0, 8))
 
         commands = [
@@ -1005,16 +1005,12 @@ class CctvLinuxApp(tk.Tk):
                 f"{cd_prefix}./setup-vpn.sh",
             ),
             (
-                "2. เปิดระบบตรวจจับคนอัตโนมัติ 24 ชม. ทันทีที่เปิดเครื่อง (systemd):",
+                "2. รันเบื้องหลังอัตโนมัติ 24 ชม. + กันเครื่องหลับ/พับฝาไม่ดับ (systemd):",
                 f"{cd_prefix}./install-service.sh",
             ),
             (
                 "3. ดูสถานะการทำงานเบื้องหลัง:",
                 "systemctl status cctv-monitor",
-            ),
-            (
-                "4. อัปเดตโปรแกรม Linux เป็นเวอร์ชันล่าสุด (v1.4.0 • เก็บค่าตั้งค่าเดิมไว้ครบ):",
-                "wget -qO cctv-install.run https://github.com/kittithonghuang/cctv-router-monitor/releases/download/v1.4.0/CCTV-Monitor-Linux-Installer.run && bash cctv-install.run",
             ),
         ]
 
@@ -1024,6 +1020,33 @@ class CctvLinuxApp(tk.Tk):
                 lbl_copied.configure(text="คัดลอกคำสั่งแล้ว! นำไปวางใน Terminal (Ctrl+Shift+V) แล้วกด Enter ได้เลย", fg=COL_GREEN)
                 btn_widget.configure(text="คัดลอกแล้ว ✓", bg=COL_GREEN)
                 d.after(1800, lambda: btn_widget.winfo_exists() and btn_widget.configure(text="คัดลอก", bg=COL_BLUE))
+            return _do
+
+        def _make_run_handler(cmd_text):
+            def _do():
+                shell_cmd = f'{cmd_text}; echo ""; read -rp "เสร็จสิ้น — กด Enter เพื่อปิดหน้าต่างนี้..." _'
+                launched = False
+                for term, args in (
+                    ("x-terminal-emulator", ["-e", "bash", "-lc", shell_cmd]),
+                    ("gnome-terminal", ["--", "bash", "-lc", shell_cmd]),
+                    ("xfce4-terminal", ["-x", "bash", "-lc", shell_cmd]),
+                    ("konsole", ["-e", "bash", "-lc", shell_cmd]),
+                    ("mate-terminal", ["-x", "bash", "-lc", shell_cmd]),
+                    ("xterm", ["-e", "bash", "-lc", shell_cmd]),
+                ):
+                    if shutil.which(term):
+                        try:
+                            subprocess.Popen([term] + args, cwd=SCRIPT_DIR)
+                            launched = True
+                            break
+                        except Exception:
+                            continue
+                if launched:
+                    lbl_copied.configure(text="เปิด Terminal รันคำสั่งให้อัตโนมัติแล้ว! (ใส่รหัสผ่านเครื่องหากระบบถาม)", fg=COL_GREEN)
+                    self.log(f"สั่งรันอัตโนมัติใน Terminal: {cmd_text}")
+                else:
+                    self._copy_to_clipboard(cmd_text)
+                    lbl_copied.configure(text="ไม่พบโปรแกรม Terminal อัตโนมัติ — คัดลอกคำสั่งให้แล้ว นำไปวางได้เลย", fg=COL_BLUE)
             return _do
 
         for title_txt, cmd_txt in commands:
@@ -1051,9 +1074,24 @@ class CctvLinuxApp(tk.Tk):
             ent.pack(side="left", fill="x", expand=True)
             self._bind_copy_menu(ent, get_all_fn=var.get)
 
-            btn_cp = tk.Button(row, text="คัดลอก", bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=12, pady=6, cursor="hand2")
+            btn_run = tk.Button(row, text="รันอัตโนมัติ", bg=COL_GREEN, fg="white", font=self.f_bold, relief="flat", padx=11, pady=6, cursor="hand2")
+            btn_run.configure(command=_make_run_handler(cmd_txt))
+            btn_run.pack(side="left", padx=(8, 0))
+
+            btn_cp = tk.Button(row, text="คัดลอก", bg=COL_BLUE, fg="white", font=self.f_bold, relief="flat", padx=11, pady=6, cursor="hand2")
             btn_cp.configure(command=_make_copy_handler(cmd_txt, btn_cp))
-            btn_cp.pack(side="left", padx=(8, 0))
+            btn_cp.pack(side="left", padx=(6, 0))
+
+        tk.Label(
+            wrap,
+            text="หมายเหตุ: ข้อ 2 จะปิดโหมด Sleep/พับฝาและรันเบื้องหลังอัตโนมัติเมื่อเปิดเครื่อง (หากสั่ง Shutdown ปิดเครื่องดับไฟ โปรแกรมจะหยุดจนกว่าจะเปิดเครื่องใหม่)",
+            bg=COL_WHITE,
+            fg=COL_SUB,
+            font=self.f_norm,
+            wraplength=dw - 40,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(10, 0))
 
         bf = tk.Frame(wrap, bg=COL_WHITE)
         bf.pack(fill="x", side="bottom", pady=(10, 0))

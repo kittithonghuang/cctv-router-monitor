@@ -6,9 +6,11 @@ CCTV Mobile Web App & iOS PWA Server v1.3.0
 - เปิดจากมือถือที่: http://<IP เครื่องคอม>:8088 (ในบ้านใช้ Wi-Fi, นอกบ้านเปิด Tailscale VPN)
 """
 import argparse
+import base64
 import concurrent.futures
 import datetime
 import gc
+import hashlib
 import json
 import mimetypes
 import os
@@ -18,7 +20,10 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000")
@@ -166,7 +171,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0B1120">
+<meta name="theme-color" content="#062B1E" id="metaThemeColor">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CCTV บ้าน">
@@ -176,21 +181,30 @@ MOBILE_HTML = r"""<!DOCTYPE html>
 <title>CCTV บ้าน — ดูกล้องสด &amp; คลิปย้อนหลัง</title>
 <style>
   :root {
-    --bg: #0B1120;
-    --surface: #0F172A;
-    --card: #131C2E;
-    --card-elev: #1A2740;
-    --ink: #F8FAFC;
-    --sub: #94A3B8;
-    --line: #1E2D45;
-    --line-strong: #334155;
+    /* Night Mode: OLED Deep Emerald Green + Warm Amber Highlight (Zero conflicting blue) */
+    --bg: #050E0B;
+    --surface: #062B1E;
+    --nav-bg: #062B1E;
+    --nav-ink: #F0FDF4;
+    --nav-sub: #A7F3D0;
+    --nav-active: #4ADE80;
+    --nav-inactive: #86A998;
+    --card: #0B1A15;
+    --card-elev: #0E291F;
+    --ink: #F0FDF4;
+    --sub: #A7C4B5;
+    --line: #164E38;
+    --line-strong: #1D6448;
     --accent: #22C55E;
     --accent-ink: #052E16;
-    --accent-soft: rgba(34, 197, 94, 0.14);
-    --blue: #2563EB;
-    --blue-soft: rgba(37, 99, 235, 0.16);
-    --sky: #38BDF8;
-    --teal: #0D9488;
+    --accent-soft: rgba(34, 197, 94, 0.16);
+    --blue: #22C55E;
+    --blue-ink: #052E16;
+    --blue-soft: rgba(34, 197, 94, 0.16);
+    --sky: #FBBF24;
+    --playhead: #FBBF24;
+    --playhead-ink: #1C1917;
+    --teal: #10B981;
     --red: #EF4444;
     --red-soft: rgba(239, 68, 68, 0.16);
     --amber: #F59E0B;
@@ -199,31 +213,48 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     --radius-sm: 10px;
   }
   html[data-theme="light"] {
-    --bg: #F8FAFC;
+    /* Light Mode: Security Sky Blue Top/Bottom Nav & Buttons + Crisp White/Orange-Amber Contrast */
+    --bg: #F0F9FF;
     --surface: #FFFFFF;
+    --nav-bg: #0369A1;
+    --nav-ink: #FFFFFF;
+    --nav-sub: #E0F2FE;
+    --nav-active: #FFFFFF;
+    --nav-inactive: #BAE6FD;
     --card: #FFFFFF;
-    --card-elev: #F1F5F9;
-    --ink: #020617;
+    --card-elev: #E0F2FE;
+    --ink: #0C4A6E;
     --sub: #475569;
-    --line: #E2E8F0;
-    --line-strong: #CBD5E1;
-    --accent: #16A34A;
+    --line: #BAE6FD;
+    --line-strong: #7DD3FC;
+    --accent: #0275B8;
     --accent-ink: #FFFFFF;
-    --accent-soft: #DCFCE7;
-    --blue-soft: #DBEAFE;
+    --accent-soft: #E0F2FE;
+    --blue: #0275B8;
+    --blue-ink: #FFFFFF;
+    --blue-soft: #E0F2FE;
+    --sky: #0369A1;
+    --playhead: #EA580C;
+    --playhead-ink: #FFFFFF;
     --red-soft: #FEE2E2;
   }
-  html[data-theme="light"] .tl-scroller { background: #F1F5F9; border-color: #CBD5E1; }
-  html[data-theme="light"] .tl-ticks { border-bottom-color: #CBD5E1; }
-  html[data-theme="light"] .tl-tick { border-left-color: #CBD5E1; color: #475569; }
+  html[data-theme="light"] .tl-scroller { background: #F0F9FF; border-color: #7DD3FC; }
+  html[data-theme="light"] .tl-ticks { border-bottom-color: #BAE6FD; }
+  html[data-theme="light"] .tl-tick { border-left-color: #7DD3FC; color: #0369A1; }
+  html[data-theme="light"] .tl-tick-minor { border-left-color: rgba(125, 211, 252, 0.65); }
   html[data-theme="light"] .tl-bars {
     background: repeating-linear-gradient(
       -45deg,
       rgba(148, 163, 184, 0.16),
       rgba(148, 163, 184, 0.16) 6px,
-      rgba(226, 232, 240, 0.5) 6px,
-      rgba(226, 232, 240, 0.5) 12px
+      rgba(224, 242, 254, 0.65) 6px,
+      rgba(224, 242, 254, 0.65) 12px
     );
+  }
+  html[data-theme="light"] .tl-bar-cont {
+    background: linear-gradient(180deg, #0EA5E9 0%, #0369A1 100%);
+    border-color: rgba(2, 132, 199, 0.9);
+    box-shadow: 0 0 8px rgba(3, 105, 161, 0.35);
   }
   html[data-theme="light"] .tl-hr-btn:disabled {
     opacity: 0.34; border-color: #CBD5E1; background: #E2E8F0; color: #94A3B8;
@@ -254,7 +285,8 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     position: sticky;
     top: 0;
     z-index: 20;
-    background: var(--surface);
+    background: var(--nav-bg);
+    color: var(--nav-ink);
     border-bottom: 1px solid var(--line);
     padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
     display: flex;
@@ -265,12 +297,17 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   .hdr-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .hdr-logo {
     width: 36px; height: 36px; border-radius: 10px;
-    background: var(--accent-soft); border: 1px solid var(--accent);
-    color: var(--accent); display: grid; place-items: center; flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.32);
+    color: var(--nav-ink); display: grid; place-items: center; flex-shrink: 0;
   }
-  .hdr-title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
-  .hdr-sub { font-size: 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hdr-title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--nav-ink); }
+  .hdr-sub { font-size: 12px; color: var(--nav-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hdr-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .site-header .icon-btn {
+    background: rgba(255, 255, 255, 0.15);
+    color: var(--nav-ink);
+    border-color: rgba(255, 255, 255, 0.32);
+  }
   .icon-btn {
     min-width: 44px; min-height: 44px; padding: 0 10px;
     border-radius: var(--radius-sm);
@@ -416,7 +453,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     transition: opacity 140ms ease, background 140ms ease;
   }
   .btn:active { opacity: 0.8; }
-  .btn-primary { background: var(--blue); color: #FFFFFF; }
+  .btn-primary { background: var(--blue); color: var(--blue-ink); }
   .btn-secondary {
     background: var(--card-elev); color: var(--ink);
     border-color: var(--line-strong);
@@ -513,7 +550,7 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     display: inline-flex; align-items: center; justify-content: center;
     padding: 0 9px; font-size: 12px; font-weight: 700;
   }
-  .tl-mini-btn:active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .tl-mini-btn:active { background: var(--blue); color: var(--blue-ink); border-color: var(--blue); }
   .tl-now-meta {
     display: flex; align-items: baseline; justify-content: space-between;
     gap: 8px; margin-top: 10px; padding: 0 2px;
@@ -537,12 +574,12 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     border: 1px solid var(--line-strong); background: var(--card-elev); color: var(--sub);
     font-size: 12px; font-weight: 700;
   }
-  .z-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .z-btn.active { background: var(--blue); color: var(--blue-ink); border-color: var(--blue); }
 
   /* Interactive 24h Scrubber with Dimmed Unclickable Empty Zones */
   .tl-scroller {
     position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    background: #060B16; border: 1px solid var(--line-strong); border-radius: 14px;
+    background: #04110C; border: 1px solid var(--line-strong); border-radius: 14px;
     padding: 8px 0 10px; touch-action: pan-x;
   }
   .tl-track {
@@ -550,16 +587,16 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   }
   .tl-ticks {
     position: absolute; top: 0; left: 0; right: 0; height: 24px;
-    border-bottom: 1px solid #1E2D45; pointer-events: none; overflow: hidden;
+    border-bottom: 1px solid #164E38; pointer-events: none; overflow: hidden;
   }
   .tl-tick {
-    position: absolute; top: 0; bottom: 0; border-left: 1px solid #334155;
+    position: absolute; top: 0; bottom: 0; border-left: 1px solid #1D6448;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px; font-weight: 600; color: #94A3B8;
+    font-size: 11px; font-weight: 600; color: #A7C4B5;
     padding-left: 5px; line-height: 22px; white-space: nowrap;
   }
   .tl-tick-minor {
-    position: absolute; top: 14px; bottom: 0; border-left: 1px solid rgba(51, 65, 85, 0.55);
+    position: absolute; top: 14px; bottom: 0; border-left: 1px solid rgba(29, 100, 72, 0.55);
     pointer-events: none;
   }
   .tl-bars {
@@ -567,18 +604,18 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     /* Dimmed hatched background = no footage (disabled / unclickable) */
     background: repeating-linear-gradient(
       -45deg,
-      rgba(30, 41, 59, 0.22),
-      rgba(30, 41, 59, 0.22) 6px,
-      rgba(15, 23, 42, 0.35) 6px,
-      rgba(15, 23, 42, 0.35) 12px
+      rgba(22, 78, 56, 0.22),
+      rgba(22, 78, 56, 0.22) 6px,
+      rgba(6, 43, 30, 0.35) 6px,
+      rgba(6, 43, 30, 0.35) 12px
     );
     cursor: not-allowed;
   }
   .tl-bar-cont {
     position: absolute; top: 6px; height: 36px; min-width: 5px;
-    background: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%);
-    border-radius: 4px; border: 1px solid rgba(125, 211, 252, 0.9);
-    box-shadow: 0 0 8px rgba(14, 165, 233, 0.35);
+    background: linear-gradient(180deg, #34D399 0%, #059669 100%);
+    border-radius: 4px; border: 1px solid rgba(110, 231, 183, 0.9);
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.35);
     cursor: pointer;
   }
   .tl-bar-alert {
@@ -590,24 +627,24 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   }
   .tl-playhead {
     position: absolute; top: 0; bottom: 0; width: 3px;
-    background: #22C55E; z-index: 8; pointer-events: none;
-    box-shadow: 0 0 10px rgba(34, 197, 94, 0.95);
+    background: var(--playhead); z-index: 8; pointer-events: none;
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.85);
   }
   .tl-playhead-knob {
     position: absolute; top: -4px; left: -14px;
     width: 30px; height: 24px; border-radius: 999px;
-    background: #22C55E; border: 2px solid #052E16;
+    background: var(--playhead); border: 2px solid var(--playhead-ink);
     display: flex; align-items: center; justify-content: center;
     pointer-events: auto; cursor: grab; touch-action: none;
     box-shadow: 0 2px 10px rgba(0,0,0,0.55);
   }
   .tl-playhead-knob:active { cursor: grabbing; transform: scale(1.08); }
   .tl-playhead-knob::after {
-    content: ''; width: 8px; height: 8px; border-radius: 50%; background: #052E16;
+    content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--playhead-ink);
   }
   .tl-scrub-tip {
     position: absolute; top: -32px; left: 50%; transform: translateX(-50%);
-    background: #22C55E; color: #052E16; font-family: ui-monospace, Menlo, monospace;
+    background: var(--playhead); color: var(--playhead-ink); font-family: ui-monospace, Menlo, monospace;
     font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
     white-space: nowrap; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
   }
@@ -676,10 +713,10 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   .rec-meta-cam {
     display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
     padding: 3px 8px; border-radius: 999px;
-    background: var(--blue-soft); color: var(--sky);
+    background: var(--accent-soft); color: var(--accent);
     font-size: 11.5px; font-weight: 700; line-height: 1.4;
   }
-  html[data-theme="light"] .rec-meta-cam { color: #1D4ED8; }
+  html[data-theme="light"] .rec-meta-cam { color: #0369A1; }
   .rec-meta-time {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 13px; font-weight: 800; color: var(--ink); line-height: 1.45;
@@ -732,17 +769,17 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   /* Bottom Tabs (Shown in iOS Safari / Mobile Browser) */
   .tabs {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
-    background: var(--surface);
+    background: var(--nav-bg);
     border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     display: flex;
   }
   .tab {
     flex: 1; min-height: 56px; border: 0; background: transparent;
-    padding: 8px 6px; font-size: 12.5px; font-weight: 700; color: var(--sub);
+    padding: 8px 6px; font-size: 12.5px; font-weight: 700; color: var(--nav-inactive);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   }
-  .tab.active { color: var(--accent); }
+  .tab.active { color: var(--nav-active); }
 
   /* Full-Screen Resilient Live & Media Viewer */
   .viewer {
@@ -805,12 +842,78 @@ MOBILE_HTML = r"""<!DOCTYPE html>
   @keyframes spin { to { transform: rotate(360deg); } }
   .vfoot {
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-    background: rgba(15, 23, 42, 0.95);
-    border-top: 1px solid #1E2D45;
+    background: var(--nav-bg);
+    border-top: 1px solid var(--line);
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
-  .vfoot-btns { display: flex; gap: 8px; flex: 1; }
-  .vfoot .btn { min-height: 44px; font-size: 13px; padding: 8px 10px; }
+  .vfoot-btns { display: flex; gap: 6px; flex: 1; }
+  .vfoot .btn { min-height: 44px; font-size: 12.5px; padding: 8px 8px; }
+  .viewer.fs .ptz-dock { display: none !important; }
+
+  /* Sleek Mobile PTZ Directional Controller Dock (Live Camera View) */
+  .ptz-dock {
+    display: none;
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    padding: 10px 14px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  .ptz-dock.open { display: block; }
+  .ptz-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 8px;
+  }
+  .ptz-label {
+    font-size: 12.5px; font-weight: 700; color: var(--ink);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .ptz-status {
+    font-size: 11.5px; font-weight: 600; color: var(--sub);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58%;
+  }
+  .ptz-grid-wrap {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    max-width: 440px; margin: 0 auto;
+  }
+  .ptz-dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 52px);
+    grid-template-rows: repeat(3, 48px);
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .ptz-btn {
+    border: 1px solid var(--line-strong);
+    background: var(--card-elev);
+    color: var(--ink);
+    border-radius: 13px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background 90ms ease, color 90ms ease, border-color 90ms ease;
+  }
+  .ptz-btn.pressed, .ptz-btn:active {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
+  }
+  .ptz-center {
+    background: var(--surface);
+    color: var(--amber);
+    border-color: var(--line-strong);
+    font-size: 11px;
+  }
+  .ptz-side {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .ptz-side .ptz-btn {
+    min-height: 48px; padding: 6px 8px; gap: 5px; font-size: 12.5px;
+  }
+  .ptz-side .ptz-wide { grid-column: 1 / -1; }
 
   .toast {
     position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%;
@@ -989,6 +1092,52 @@ MOBILE_HTML = r"""<!DOCTYPE html>
     </div>
     <div class="v-fs-hint" id="vFsHint">แตะภาพ 2 ครั้งเพื่อดูเต็มจอ</div>
   </div>
+  <div class="ptz-dock" id="vPtzDock" aria-label="แผงบังคับหมุนกล้อง PTZ">
+    <div class="ptz-hdr">
+      <span class="ptz-label">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+        <span>บังคับหมุนกล้อง (กดค้างเพื่อหมุน)</span>
+      </span>
+      <span class="ptz-status" id="ptzStatus">พร้อมควบคุม</span>
+    </div>
+    <div class="ptz-grid-wrap">
+      <div class="ptz-dpad" role="group" aria-label="ทิศทางหมุนกล้อง">
+        <span></span>
+        <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="1" data-ptz-z="0" aria-label="หมุนกล้องขึ้น">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
+        <span></span>
+        <button type="button" class="ptz-btn" data-ptz-x="-1" data-ptz-y="0" data-ptz-z="0" aria-label="หมุนกล้องซ้าย">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button type="button" class="ptz-btn ptz-center" onclick="sendPtzAction('stop')" aria-label="หยุดหมุนกล้อง">หยุด</button>
+        <button type="button" class="ptz-btn" data-ptz-x="1" data-ptz-y="0" data-ptz-z="0" aria-label="หมุนกล้องขวา">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <span></span>
+        <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="-1" data-ptz-z="0" aria-label="หมุนกล้องลง">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <span></span>
+      </div>
+      <div class="ptz-side">
+        <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="0" data-ptz-z="1" aria-label="ซูมเข้า">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          <span>ซูม+</span>
+        </button>
+        <button type="button" class="ptz-btn" data-ptz-x="0" data-ptz-y="0" data-ptz-z="-1" aria-label="ซูมออก">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          <span>ซูม-</span>
+        </button>
+        <button type="button" class="ptz-btn" onclick="sendPtzAction('home')" aria-label="หมุนกล้องกลับจุดกึ่งกลาง">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span>กลาง</span>
+        </button>
+        <button type="button" class="ptz-btn" id="ptzSpeedBtn" onclick="cyclePtzSpeed()" aria-label="ปรับความเร็วหมุนกล้อง">ความเร็ว: ปกติ</button>
+        <button type="button" class="ptz-btn ptz-wide" onclick="togglePtzDock(false)">ซ่อนปุ่มบังคับ</button>
+      </div>
+    </div>
+  </div>
   <div class="vfoot" id="vFoot"></div>
 </div>
 
@@ -1010,18 +1159,25 @@ if (IS_IN_APP) {
   document.body.classList.add('in-app');
 }
 
-// Theme persistence (OLED Dark eye-care default, Daylight Light toggle synced with Android App)
+function syncMetaThemeColor(mode) {
+  const m = document.getElementById('metaThemeColor');
+  if (m) m.setAttribute('content', mode === 'light' ? '#0369A1' : '#062B1E');
+}
+
+// Theme persistence (OLED Emerald Dark default, Security Sky Blue Light toggle synced with Android App)
 (function initTheme() {
   try {
     const qp = new URLSearchParams(location.search).get('theme');
     if (qp === 'light' || qp === 'dark') {
       document.documentElement.setAttribute('data-theme', qp);
+      syncMetaThemeColor(qp);
       localStorage.setItem('cctv_mobile_theme', qp);
       return;
     }
     const saved = localStorage.getItem('cctv_mobile_theme');
     if (saved === 'light' || saved === 'dark') {
       document.documentElement.setAttribute('data-theme', saved);
+      syncMetaThemeColor(saved);
     }
   } catch (e) {}
 })();
@@ -1029,6 +1185,7 @@ if (IS_IN_APP) {
 function setThemeFromApp(mode) {
   const next = (mode === 'light') ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
+  syncMetaThemeColor(next);
   try { localStorage.setItem('cctv_mobile_theme', next); } catch (e) {}
 }
 
@@ -1036,9 +1193,10 @@ function toggleTheme() {
   const cur = document.documentElement.getAttribute('data-theme') || 'dark';
   const next = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
+  syncMetaThemeColor(next);
   try { localStorage.setItem('cctv_mobile_theme', next); } catch (e) {}
   try { if (window.AndroidBridge && window.AndroidBridge.setTheme) window.AndroidBridge.setTheme(next); } catch (e) {}
-  toast(next === 'dark' ? 'โหมดกลางคืน (มืดถนอมสายตา)' : 'โหมดกลางวัน (สว่าง)');
+  toast(next === 'dark' ? 'โหมดกลางคืน (ธีมสีเขียวเข้มถนอมสายตา)' : 'โหมดกลางวัน (ธีมสีฟ้าสว่างคมชัด)');
 }
 
 // Detect iOS Safari (not standalone) to offer 1-tap Add to Home Screen tip
@@ -1245,28 +1403,140 @@ function openLive(idx, name, startFullscreen) {
 
   document.getElementById('vFoot').innerHTML = `
     <div class="vfoot-btns">
-      <button type="button" class="btn btn-secondary" onclick="openLive(${idx}, '${name.replace(/'/g, '')}', false)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        <span>เชื่อมใหม่</span>
+      <button type="button" class="btn btn-secondary" onclick="togglePtzDock()" id="btnTogglePtz" title="เปิดหรือซ่อนปุ่มบังคับหมุนกล้อง">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+        <span>บังคับกล้อง</span>
       </button>
       <a class="btn btn-secondary" href="/snapshot/${idx}?t=${Date.now()}" download="snap_cam${idx + 1}.jpg" style="text-decoration:none">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
         <span>เซฟภาพ</span>
       </a>
-      <button type="button" class="btn btn-secondary" onclick="openTelegramApp()" title="เปิดแอป Telegram">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-        <span>Telegram</span>
+      <button type="button" class="btn btn-secondary" onclick="openLive(${idx}, '${name.replace(/'/g, '')}', false)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span>เชื่อมใหม่</span>
       </button>
       <button type="button" class="btn btn-primary" onclick="toggleLiveFullscreen()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
         <span>เต็มจอ</span>
       </button>
     </div>`;
+  togglePtzDock(true);
+  probePtzForCurrentCam();
 }
+
+let ptzSpeedVal = 0.55;
+let ptzSpeedLabel = 'ปกติ';
+let ptzDownAt = 0;
+let ptzActiveBtn = null;
+let ptzStopTimer = null;
+
+function setPtzStatusText(msg) {
+  const el = document.getElementById('ptzStatus');
+  if (el) el.textContent = msg;
+}
+
+function togglePtzDock(forceState) {
+  const dock = document.getElementById('vPtzDock');
+  if (!dock) return;
+  const open = (typeof forceState === 'boolean') ? forceState : !dock.classList.contains('open');
+  dock.classList.toggle('open', open && currentLiveIdx >= 0);
+}
+
+function cyclePtzSpeed() {
+  const modes = [
+    { v: 0.3, lbl: 'ช้า' },
+    { v: 0.55, lbl: 'ปกติ' },
+    { v: 0.85, lbl: 'เร็ว' },
+  ];
+  const idx = modes.findIndex(m => m.lbl === ptzSpeedLabel);
+  const next = modes[(idx + 1) % modes.length];
+  ptzSpeedVal = next.v;
+  ptzSpeedLabel = next.lbl;
+  const b = document.getElementById('ptzSpeedBtn');
+  if (b) b.textContent = 'ความเร็ว: ' + ptzSpeedLabel;
+}
+
+async function probePtzForCurrentCam() {
+  if (currentLiveIdx < 0) return;
+  setPtzStatusText('กำลังเช็ก PTZ...');
+  try {
+    const r = await fetch('/api/ptz/' + currentLiveIdx, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'probe' }),
+    });
+    const d = await r.json();
+    if (d.ok) {
+      setPtzStatusText('ONVIF PTZ พร้อมใช้งาน');
+    } else {
+      setPtzStatusText(d.message || 'กล้องอาจไม่รองรับ PTZ');
+    }
+  } catch (e) {
+    setPtzStatusText('พร้อมส่งคำสั่ง PTZ');
+  }
+}
+
+async function sendPtzAction(action, x, y, z) {
+  if (currentLiveIdx < 0) return;
+  try {
+    const r = await fetch('/api/ptz/' + currentLiveIdx, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: action, x: x || 0, y: y || 0, z: z || 0 }),
+    });
+    const d = await r.json();
+    if (d.ok) {
+      if (action === 'move') setPtzStatusText('กำลังหมุนกล้อง...');
+      else if (action === 'home') { setPtzStatusText('กลับจุดกึ่งกลางแล้ว'); toast('สั่งหมุนกล้องกลับจุดกึ่งกลางแล้ว'); }
+      else setPtzStatusText('ONVIF PTZ พร้อมใช้งาน');
+    } else if (d.message) {
+      setPtzStatusText(d.message);
+      if (action !== 'stop') toast(d.message);
+    }
+  } catch (e) {
+    setPtzStatusText('ส่งคำสั่งไม่สำเร็จ');
+  }
+}
+
+(function bindPtzControls() {
+  const btns = document.querySelectorAll('.ptz-btn[data-ptz-x]');
+  function releasePtz() {
+    if (!ptzActiveBtn) return;
+    ptzActiveBtn.classList.remove('pressed');
+    ptzActiveBtn = null;
+    const heldMs = Date.now() - ptzDownAt;
+    clearTimeout(ptzStopTimer);
+    if (heldMs < 240) {
+      ptzStopTimer = setTimeout(() => sendPtzAction('stop'), 240 - heldMs);
+    } else {
+      sendPtzAction('stop');
+    }
+  }
+  btns.forEach(btn => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      clearTimeout(ptzStopTimer);
+      ptzActiveBtn = btn;
+      ptzDownAt = Date.now();
+      btn.classList.add('pressed');
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch (_) {}
+      const dx = Number(btn.dataset.ptzX || 0) * ptzSpeedVal;
+      const dy = Number(btn.dataset.ptzY || 0) * ptzSpeedVal;
+      const dz = Number(btn.dataset.ptzZ || 0) * ptzSpeedVal;
+      sendPtzAction('move', dx, dy, dz);
+    });
+    btn.addEventListener('pointerup', releasePtz);
+    btn.addEventListener('pointercancel', releasePtz);
+    btn.addEventListener('pointerleave', releasePtz);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+})();
 
 function openMedia(url, name, isVid) {
   liveSessionId++;
   clearTimeout(liveRetryTimer);
+  currentLiveIdx = -1;
+  togglePtzDock(false);
   document.getElementById('vTitle').textContent = name;
   document.getElementById('vLivePill').classList.remove('show');
   document.getElementById('vFsHint').style.display = 'none';
@@ -1308,7 +1578,11 @@ function openMedia(url, name, isVid) {
 function closeViewer() {
   liveSessionId++;
   clearTimeout(liveRetryTimer);
+  if (currentLiveIdx >= 0) {
+    try { sendPtzAction('stop'); } catch (e) {}
+  }
   currentLiveIdx = -1;
+  togglePtzDock(false);
   setLiveFullscreen(false);
   document.getElementById('viewer').classList.remove('open');
   document.getElementById('vLoader').classList.remove('show');
@@ -1365,7 +1639,7 @@ async function loadStatus(forceSnap) {
       </div>
       <div class="r-right">
         <span class="stat-chip">ออนไลน์ ${d.online_count}/${d.cameras.length}</span>
-        <button type="button" class="mini-theme-btn" onclick="openTelegramApp()" aria-label="เปิดแอป Telegram ดูแชตแจ้งเตือน" title="เปิด Telegram" style="width:auto;padding:0 10px;gap:5px;color:#38BDF8;border-color:#1E3A5F">
+        <button type="button" class="mini-theme-btn" onclick="openTelegramApp()" aria-label="เปิดแอป Telegram ดูแชตแจ้งเตือน" title="เปิด Telegram" style="width:auto;padding:0 10px;gap:5px;color:var(--accent);border-color:var(--line-strong)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           <span style="font-size:12px;font-weight:700">Telegram</span>
         </button>
@@ -1763,7 +2037,7 @@ function seekTimelineToSec(targetSec, autoPlay) {
   const idx = findSegmentAt(targetSec);
   if (idx < 0) {
     // Dimmed empty period: cannot select/click — keep current video intact and notify gently
-    toast(`ช่วงเวลา ${fmtSec(targetSec)} ไม่มีไฟล์บันทึก (เลือกได้เฉพาะแถบสีฟ้า/แดง)`);
+    toast(`ช่วงเวลา ${fmtSec(targetSec)} ไม่มีไฟล์บันทึก (เลือกได้เฉพาะช่วงที่มีแถบสี)`);
     if (tlCurrentIdx >= 0 && tlCurrentIdx < tlVideos.length) {
       const v = document.getElementById('tlVideo');
       updatePlayheadPos(tlVideos[tlCurrentIdx].start_sec + (v.currentTime || 0));
@@ -2052,6 +2326,301 @@ def parse_recording_meta(fp, rel, st):
     }
 
 
+_ptz_cache = {}
+_ptz_lock = threading.Lock()
+ONVIF_CANDIDATE_PORTS = (2020, 8899, 80, 8000, 8080, 5000, 8888)
+
+
+def _xml_escape(s):
+    return (
+        str(s or "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&apos;")
+    )
+
+
+def _onvif_wsse_header(user, password, time_offset_sec=0):
+    if not user:
+        return ""
+    nonce = os.urandom(16)
+    now_utc = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=time_offset_sec)
+    created = now_utc.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    digest_raw = hashlib.sha1(nonce + created.encode("utf-8") + (password or "").encode("utf-8")).digest()
+    digest_b64 = base64.b64encode(digest_raw).decode("ascii")
+    nonce_b64 = base64.b64encode(nonce).decode("ascii")
+    return (
+        '<s:Header>'
+        '<Security s:mustUnderstand="1" xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">'
+        '<UsernameToken>'
+        f'<Username>{_xml_escape(user)}</Username>'
+        f'<Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">{digest_b64}</Password>'
+        f'<Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">{nonce_b64}</Nonce>'
+        f'<Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">{created}</Created>'
+        '</UsernameToken>'
+        '</Security>'
+        '</s:Header>'
+    )
+
+
+def _onvif_soap_call(url, body_xml, user="", password="", soap_action="", soap11=False, timeout=2.5, time_offset_sec=0):
+    ns_env = "http://schemas.xmlsoap.org/soap/envelope/" if soap11 else "http://www.w3.org/2003/05/soap-envelope"
+    hdr_xml = _onvif_wsse_header(user, password, time_offset_sec)
+    payload = (
+        f'<?xml version="1.0" encoding="utf-8"?>'
+        f'<s:Envelope xmlns:s="{ns_env}">'
+        f'{hdr_xml}<s:Body>{body_xml}</s:Body></s:Envelope>'
+    ).encode("utf-8")
+    ctype = (
+        "text/xml; charset=utf-8"
+        if soap11
+        else (f'application/soap+xml; charset=utf-8; action="{soap_action}"' if soap_action else "application/soap+xml; charset=utf-8")
+    )
+    headers = {"Content-Type": ctype, "User-Agent": f"CCTVMonitor/{APP_VERSION}"}
+    if soap11 and soap_action:
+        headers["SOAPAction"] = f'"{soap_action}"'
+    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.getcode(), resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as he:
+        err_body = ""
+        try:
+            err_body = he.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        return he.code, err_body
+    except Exception as ex:
+        return 0, str(ex)
+
+
+def _extract_xaddr(xml_text, tag_hint):
+    try:
+        root = ET.fromstring(xml_text)
+        for el in root.iter():
+            ln = el.tag.split("}")[-1].lower()
+            if ln == tag_hint.lower():
+                for ch in el.iter():
+                    if ch.tag.split("}")[-1].lower() == "xaddr" and (ch.text or "").strip().startswith("http"):
+                        return ch.text.strip()
+        for el in root.iter():
+            if el.tag.split("}")[-1].lower() == "service":
+                ns_txt = ""
+                xa_txt = ""
+                for ch in el:
+                    cln = ch.tag.split("}")[-1].lower()
+                    if cln == "namespace":
+                        ns_txt = (ch.text or "").lower()
+                    elif cln == "xaddr":
+                        xa_txt = (ch.text or "").strip()
+                if tag_hint.lower() in ns_txt and xa_txt.startswith("http"):
+                    return xa_txt
+    except Exception:
+        pass
+    return ""
+
+
+def _extract_profile_token(xml_text):
+    first_tok = ""
+    try:
+        root = ET.fromstring(xml_text)
+        for el in root.iter():
+            if el.tag.split("}")[-1].lower() == "profiles":
+                tok = el.attrib.get("token") or ""
+                if not tok:
+                    continue
+                if not first_tok:
+                    first_tok = tok
+                for ch in el.iter():
+                    if "ptzconfiguration" in ch.tag.split("}")[-1].lower():
+                        return tok
+    except Exception:
+        pass
+    return first_tok
+
+
+def _rewrite_host_if_needed(xaddr, cam_ip):
+    if not xaddr:
+        return ""
+    try:
+        u = urllib.parse.urlsplit(xaddr)
+        if u.hostname and u.hostname != cam_ip:
+            port_part = f":{u.port}" if u.port else ""
+            return urllib.parse.urlunsplit((u.scheme, f"{cam_ip}{port_part}", u.path, u.query, u.fragment))
+    except Exception:
+        pass
+    return xaddr
+
+
+def _get_onvif_clock_offset(dev_url, soap11=False):
+    code, xml_txt = _onvif_soap_call(
+        dev_url,
+        '<GetSystemDateAndTime xmlns="http://www.onvif.org/ver10/device/wsdl"/>',
+        soap_action="http://www.onvif.org/ver10/device/wsdl/GetSystemDateAndTime",
+        soap11=soap11,
+        timeout=1.6,
+    )
+    if code != 200 or not xml_txt:
+        return 0
+    try:
+        root = ET.fromstring(xml_txt)
+        for el in root.iter():
+            if el.tag.split("}")[-1].lower() == "utcdatetime":
+                vals = {}
+                for sub in el.iter():
+                    k = sub.tag.split("}")[-1].lower()
+                    if k in ("year", "month", "day", "hour", "minute", "second") and sub.text:
+                        vals[k] = int(sub.text.strip())
+                if len(vals) == 6:
+                    cam_dt = datetime.datetime(
+                        vals["year"], vals["month"], vals["day"],
+                        vals["hour"], vals["minute"], vals["second"],
+                        tzinfo=datetime.timezone.utc,
+                    )
+                    return int((cam_dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds())
+    except Exception:
+        pass
+    return 0
+
+
+def _discover_onvif_ptz(cam):
+    ip = (cam.get("Ip") or "").strip()
+    user = (cam.get("User") or "").strip()
+    pw = cam.get("Pass") or ""
+    if not ip:
+        return None
+    cache_key = (ip, user)
+    now_s = time.time()
+    with _ptz_lock:
+        cached = _ptz_cache.get(cache_key)
+        if cached and (now_s - cached["ts"]) < 300.0:
+            return cached
+
+    custom_port = cam.get("PtzPort")
+    cand_ports = []
+    if custom_port:
+        try:
+            cand_ports.append(int(custom_port))
+        except Exception:
+            pass
+    for p in ONVIF_CANDIDATE_PORTS:
+        if p not in cand_ports:
+            cand_ports.append(p)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(cand_ports)) as ex:
+        futs = [(p, ex.submit(tcp_open, ip, p, 0.45)) for p in cand_ports]
+        open_ports = [p for p, f in futs if f.result()]
+
+    cap_body = '<GetCapabilities xmlns="http://www.onvif.org/ver10/device/wsdl"><Category>All</Category></GetCapabilities>'
+    prof_body = '<GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/>'
+
+    for port in open_ports:
+        dev_url = f"http://{ip}:{port}/onvif/device_service"
+        for soap11 in (False, True):
+            t_off = 0
+            code, xml_txt = _onvif_soap_call(
+                dev_url, cap_body, user, pw,
+                soap_action="http://www.onvif.org/ver10/device/wsdl/GetCapabilities",
+                soap11=soap11, timeout=1.8, time_offset_sec=t_off,
+            )
+            if code in (400, 401, 500) and ("NotAuthorized" in xml_txt or "Fault" in xml_txt or code == 401):
+                t_off = _get_onvif_clock_offset(dev_url, soap11=soap11)
+                if t_off:
+                    code, xml_txt = _onvif_soap_call(
+                        dev_url, cap_body, user, pw,
+                        soap_action="http://www.onvif.org/ver10/device/wsdl/GetCapabilities",
+                        soap11=soap11, timeout=1.8, time_offset_sec=t_off,
+                    )
+            if code != 200 or ("Capabilities" not in xml_txt and "XAddr" not in xml_txt):
+                continue
+
+            ptz_url = _rewrite_host_if_needed(_extract_xaddr(xml_txt, "PTZ"), ip) or f"http://{ip}:{port}/onvif/ptz_service"
+            media_url = _rewrite_host_if_needed(_extract_xaddr(xml_txt, "Media"), ip) or f"http://{ip}:{port}/onvif/media_service"
+            pcode, pxml = _onvif_soap_call(
+                media_url, prof_body, user, pw,
+                soap_action="http://www.onvif.org/ver10/media/wsdl/GetProfiles",
+                soap11=soap11, timeout=1.8, time_offset_sec=t_off,
+            )
+            tok = _extract_profile_token(pxml) if pcode == 200 else ""
+            if not tok:
+                tok = "profile_1"
+            info = {
+                "ok": True,
+                "ptz_url": ptz_url,
+                "token": tok,
+                "soap11": soap11,
+                "time_offset": t_off,
+                "port": port,
+                "ts": time.time(),
+            }
+            with _ptz_lock:
+                _ptz_cache[cache_key] = info
+            return info
+
+    return None
+
+
+def ptz_control_camera(cam, action, x=0.0, y=0.0, z=0.0):
+    info = _discover_onvif_ptz(cam)
+    if not info:
+        return {"ok": False, "message": "ไม่พบพอร์ต ONVIF PTZ (เช็กรหัสผ่านกล้อง หรือเปิด ONVIF ในแอปกล้อง)"}
+    if action == "probe":
+        return {"ok": True, "port": info["port"], "token": info["token"], "message": "ONVIF PTZ พร้อมใช้งาน"}
+
+    user = (cam.get("User") or "").strip()
+    pw = cam.get("Pass") or ""
+    tok = _xml_escape(info["token"])
+    ptz_url = info["ptz_url"]
+    soap11 = info["soap11"]
+    t_off = info["time_offset"]
+
+    if action == "move":
+        vx = max(-1.0, min(1.0, float(x or 0.0)))
+        vy = max(-1.0, min(1.0, float(y or 0.0)))
+        vz = max(-1.0, min(1.0, float(z or 0.0)))
+        vel_parts = []
+        if abs(vx) > 0.01 or abs(vy) > 0.01:
+            vel_parts.append(f'<tt:PanTilt x="{vx:.2f}" y="{vy:.2f}"/>')
+        if abs(vz) > 0.01:
+            vel_parts.append(f'<tt:Zoom x="{vz:.2f}"/>')
+        if not vel_parts:
+            action = "stop"
+        else:
+            body = (
+                '<ContinuousMove xmlns="http://www.onvif.org/ver20/ptz/wsdl" '
+                'xmlns:tt="http://www.onvif.org/ver10/schema">'
+                f'<ProfileToken>{tok}</ProfileToken>'
+                f'<Velocity>{"".join(vel_parts)}</Velocity>'
+                '</ContinuousMove>'
+            )
+            soap_act = "http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove"
+    if action == "stop":
+        body = (
+            '<Stop xmlns="http://www.onvif.org/ver20/ptz/wsdl">'
+            f'<ProfileToken>{tok}</ProfileToken>'
+            '<PanTilt>true</PanTilt><Zoom>true</Zoom>'
+            '</Stop>'
+        )
+        soap_act = "http://www.onvif.org/ver20/ptz/wsdl/Stop"
+    elif action == "home":
+        body = (
+            '<GotoHomePosition xmlns="http://www.onvif.org/ver20/ptz/wsdl">'
+            f'<ProfileToken>{tok}</ProfileToken>'
+            '</GotoHomePosition>'
+        )
+        soap_act = "http://www.onvif.org/ver20/ptz/wsdl/GotoHomePosition"
+
+    code, resp_txt = _onvif_soap_call(ptz_url, body, user, pw, soap_action=soap_act, soap11=soap11, timeout=2.0, time_offset_sec=t_off)
+    if code == 200 and "Fault" not in resp_txt:
+        return {"ok": True}
+    if action == "home":
+        return {"ok": False, "message": "กล้องรุ่นนี้ไม่ได้ตั้งจุดกึ่งกลาง (Home) ไว้"}
+    return {"ok": False, "message": "กล้องรุ่นนี้อาจไม่รองรับการหมุน PTZ หรือชื่อผู้ใช้ไม่มีสิทธิ์"}
+
+
 class MobileHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -2066,6 +2635,30 @@ class MobileHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        m_ptz = re.match(r"^/api/ptz/(\d+)$", self.path)
+        if m_ptz:
+            idx = int(m_ptz.group(1))
+            cfg = load_cfg()
+            cams = cfg.get("Cameras", [])
+            if idx < 0 or idx >= len(cams):
+                self._send_json({"ok": False, "message": "ไม่พบกล้อง"}, 404)
+                return
+            try:
+                clen = int(self.headers.get("Content-Length") or "0")
+                raw = self.rfile.read(min(clen, 4096)) if clen > 0 else b"{}"
+                payload = json.loads(raw.decode("utf-8", errors="replace") or "{}")
+            except Exception:
+                payload = {}
+            res = ptz_control_camera(
+                cams[idx],
+                str(payload.get("action") or "stop").lower(),
+                payload.get("x", 0.0),
+                payload.get("y", 0.0),
+                payload.get("z", 0.0),
+            )
+            self._send_json(res)
+            return
+
         m = re.match(r"^/api/test-telegram/(\d+)$", self.path)
         if m:
             idx = int(m.group(1))
@@ -2136,8 +2729,8 @@ class MobileHandler(BaseHTTPRequestHandler):
                 "short_name": "CCTV บ้าน",
                 "start_url": "/",
                 "display": "standalone",
-                "background_color": "#0B1120",
-                "theme_color": "#0B1120",
+                "background_color": "#050E0B",
+                "theme_color": "#062B1E",
                 "icons": [{"src": "/icon.png", "sizes": "192x192", "type": "image/png"}],
             })
             return

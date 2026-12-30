@@ -4,7 +4,7 @@
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B1120"
+    android:background="#050E0B"
     android:orientation="vertical">
 
     <!-- Sleek OLED Dark Smart-Security Top Header (Safe-Area Inset Applied in Code) -->
@@ -12,7 +12,7 @@
         android:id="@+id/headerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#0F172A"
+        android:background="#062B1E"
         android:elevation="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -102,12 +102,12 @@
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
             android:text="VPN"
-            android:textColor="#F8FAFC"
+            android:textColor="#ECFDF5"
             android:textSize="12sp"
             android:textStyle="bold"
-            app:backgroundTint="#1E293B"
+            app:backgroundTint="#0E3B2B"
             app:cornerRadius="12dp"
-            app:strokeColor="#334155"
+            app:strokeColor="#166534"
             app:strokeWidth="1dp" />
 
         <!-- Refresh Icon Button (48x48dp touch target) -->
@@ -121,14 +121,14 @@
             android:insetBottom="4dp"
             android:minWidth="0dp"
             android:padding="0dp"
-            app:backgroundTint="#1E293B"
+            app:backgroundTint="#0E3B2B"
             app:cornerRadius="12dp"
             app:icon="@drawable/ic_refresh"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
             app:iconSize="18dp"
-            app:iconTint="#E2E8F0"
-            app:strokeColor="#334155"
+            app:iconTint="#ECFDF5"
+            app:strokeColor="#166534"
             app:strokeWidth="1dp" />
     </LinearLayout>
 
@@ -137,7 +137,7 @@
         android:id="@+id/headerDivider"
         android:layout_width="match_parent"
         android:layout_height="3dp"
-        android:background="#1E2D45">
+        android:background="#164E38">
 
         <ProgressBar
             android:id="@+id/progressBar"
@@ -154,7 +154,7 @@
         android:id="@+id/barQuickServers"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#0D1628"
+        android:background="#041F16"
         android:clipToPadding="false"
         android:paddingStart="12dp"
         android:paddingTop="7dp"
@@ -246,20 +246,20 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="#0B1120">
+        android:background="#050E0B">
 
         <WebView
             android:id="@+id/webView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#0B1120" />
+            android:background="#050E0B" />
 
         <!-- Native Offline / Connection Recovery Overlay (Never overwrites WebView history) -->
         <ScrollView
             android:id="@+id/panelOffline"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#0B1120"
+            android:background="#050E0B"
             android:fillViewport="true"
             android:padding="20dp"
             android:visibility="gone">
@@ -274,10 +274,10 @@
                     android:id="@+id/cardOffline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#131C2E"
+                    app:cardBackgroundColor="#0B1A15"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
-                    app:strokeColor="#1E2D45"
+                    app:strokeColor="#164E38"
                     app:strokeWidth="1dp">
 
                     <LinearLayout
@@ -309,13 +309,13 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:background="#0F172A"
+                            android:background="#06120E"
                             android:paddingStart="12dp"
                             android:paddingTop="5dp"
                             android:paddingEnd="12dp"
                             android:paddingBottom="5dp"
                             android:text="http://192.168.0.8:8088/"
-                            android:textColor="#38BDF8"
+                            android:textColor="#FCD34D"
                             android:textSize="13sp"
                             android:typeface="monospace" />
 
@@ -357,12 +357,12 @@
                                 android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
                                 android:text="สลับ Wi-Fi / VPN"
-                                android:textColor="#F8FAFC"
+                                android:textColor="#A7F3D0"
                                 android:textSize="13sp"
                                 android:textStyle="bold"
-                                app:backgroundTint="#1E293B"
+                                app:backgroundTint="#0E3B2B"
                                 app:cornerRadius="12dp"
-                                app:strokeColor="#334155"
+                                app:strokeColor="#15803D"
                                 app:strokeWidth="1dp" />
 
                             <com.google.android.material.button.MaterialButton
@@ -376,10 +376,10 @@
                                 android:paddingTop="10dp"
                                 android:paddingBottom="10dp"
                                 android:text="สแกน QR ใหม่"
-                                android:textColor="#F8FAFC"
+                                android:textColor="#052E16"
                                 android:textSize="13.5sp"
                                 android:textStyle="bold"
-                                app:backgroundTint="#2563EB"
+                                app:backgroundTint="#22C55E"
                                 app:cornerRadius="12dp" />
                         </LinearLayout>
 
@@ -393,26 +393,26 @@
                             android:paddingTop="12dp"
                             android:paddingBottom="12dp"
                             android:text="เชื่อมต่อ / ดาวน์โหลดแอป VPN (ดูนอกบ้าน)"
-                            android:textColor="#082F49"
+                            android:textColor="#1C1917"
                             android:textSize="15sp"
                             android:textStyle="bold"
-                            app:backgroundTint="#38BDF8"
+                            app:backgroundTint="#F59E0B"
                             app:cornerRadius="14dp"
                             app:icon="@drawable/ic_shield_vpn"
                             app:iconGravity="textStart"
                             app:iconSize="20dp"
-                            app:iconTint="#082F49" />
+                            app:iconTint="#1C1917" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </ScrollView>
 
-        <!-- Material 3 Dark Settings: Server Switcher -> Auto-Update -> QR -> Manual Config -->
+        <!-- Material 3 Dark Settings: Server Switcher -> Auto-Update -> VPN -> Theme -> Manual Config -->
         <ScrollView
             android:id="@+id/panelSettings"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#0B1120"
+            android:background="#050E0B"
             android:clipToPadding="false"
             android:padding="16dp"
             android:visibility="gone">
@@ -429,10 +429,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
-                    app:cardBackgroundColor="#131C2E"
+                    app:cardBackgroundColor="#0B1A15"
                     app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
-                    app:strokeColor="#1E3A5F"
+                    app:strokeColor="#164E38"
                     app:strokeWidth="1dp">
 
                     <LinearLayout
@@ -452,7 +452,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="สลับเซิร์ฟเวอร์ที่เคยเชื่อมต่อ"
-                                android:textColor="#F8FAFC"
+                                android:textColor="#F0FDF4"
                                 android:textSize="17.5sp"
                                 android:textStyle="bold" />
 
@@ -460,14 +460,14 @@
                                 android:id="@+id/tvServerCount"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:background="#1E3A5F"
+                                android:background="#0E3B2B"
                                 android:includeFontPadding="true"
                                 android:paddingStart="10dp"
                                 android:paddingTop="5dp"
                                 android:paddingEnd="10dp"
                                 android:paddingBottom="5dp"
                                 android:text="1 เครื่อง"
-                                android:textColor="#7DD3FC"
+                                android:textColor="#6EE7B7"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
 
@@ -486,11 +486,13 @@
                                 android:paddingEnd="10dp"
                                 android:paddingBottom="6dp"
                                 android:text="เช็กสถานะ"
-                                android:textColor="#E0F2FE"
+                                android:textColor="#A7F3D0"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                app:backgroundTint="#1E3A5F"
-                                app:cornerRadius="10dp" />
+                                app:backgroundTint="#0E3B2B"
+                                app:cornerRadius="10dp"
+                                app:strokeColor="#15803D"
+                                app:strokeWidth="1dp" />
                         </LinearLayout>
 
                         <TextView
@@ -725,10 +727,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
-                    app:cardBackgroundColor="#131C2E"
+                    app:cardBackgroundColor="#0B1A15"
                     app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
-                    app:strokeColor="#1E3A5F"
+                    app:strokeColor="#164E38"
                     app:strokeWidth="1dp">
 
                     <LinearLayout
@@ -742,7 +744,7 @@
                             android:layout_height="wrap_content"
                             android:includeFontPadding="true"
                             android:text="ดูกล้องนอกบ้าน (VPN) &amp; ทางลัด"
-                            android:textColor="#F8FAFC"
+                            android:textColor="#F0FDF4"
                             android:textSize="16.5sp"
                             android:textStyle="bold" />
 
@@ -752,7 +754,7 @@
                             android:layout_marginTop="4dp"
                             android:includeFontPadding="true"
                             android:text="ออกนอกบ้านให้เชื่อมต่อ Tailscale VPN ฟรีเพื่อมุดเข้าบ้าน"
-                            android:textColor="#94A3B8"
+                            android:textColor="#A7C4B5"
                             android:textSize="13sp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -765,16 +767,16 @@
                             android:paddingTop="13dp"
                             android:paddingBottom="13dp"
                             android:text="เชื่อมต่อ / ดาวน์โหลดแอป VPN (Tailscale)"
-                            android:textColor="#082F49"
+                            android:textColor="#1C1917"
                             android:textSize="15.5sp"
                             android:textStyle="bold"
-                            app:backgroundTint="#38BDF8"
+                            app:backgroundTint="#F59E0B"
                             app:cornerRadius="15dp"
                             app:icon="@drawable/ic_shield_vpn"
                             app:iconGravity="textStart"
                             app:iconPadding="10dp"
                             app:iconSize="22dp"
-                            app:iconTint="#082F49" />
+                            app:iconTint="#1C1917" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -813,15 +815,15 @@
                                 android:paddingTop="10dp"
                                 android:paddingBottom="10dp"
                                 android:text="เปิด Telegram"
-                                android:textColor="#7DD3FC"
+                                android:textColor="#A7F3D0"
                                 android:textSize="14sp"
                                 android:textStyle="bold"
-                                app:backgroundTint="#0F172A"
+                                app:backgroundTint="#0E3B2B"
                                 app:cornerRadius="13dp"
                                 app:icon="@drawable/ic_telegram"
                                 app:iconGravity="textStart"
-                                app:iconTint="#38BDF8"
-                                app:strokeColor="#1E3A5F"
+                                app:iconTint="#4ADE80"
+                                app:strokeColor="#15803D"
                                 app:strokeWidth="1dp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -1042,10 +1044,10 @@
                                 android:paddingTop="10dp"
                                 android:paddingBottom="10dp"
                                 android:text="บันทึกและดูกล้อง"
-                                android:textColor="#FFFFFF"
+                                android:textColor="#052E16"
                                 android:textSize="14sp"
                                 android:textStyle="bold"
-                                app:backgroundTint="#2563EB"
+                                app:backgroundTint="#22C55E"
                                 app:cornerRadius="14dp" />
                         </LinearLayout>
                         </LinearLayout>
@@ -1060,14 +1062,14 @@
         android:id="@+id/bottomNavDivider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#1E2D45" />
+        android:background="#164E38" />
 
-    <!-- Bottom Navigation (Material 3 Dark, 24dp Vector Icons, Safe-Area Applied in Code) -->
+    <!-- Bottom Navigation (Material 3 Dark Forest Emerald / Light Security Sky Blue) -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#0F172A"
+        android:background="#062B1E"
         app:elevation="0dp"
         app:itemActiveIndicatorStyle="@null"
         app:itemIconSize="24dp"

@@ -92,8 +92,8 @@ public class MainActivity extends AppCompatActivity {
     private View bannerUpdate;
     private TextView tvHeaderTitle;
     private TextView tvBannerUpdate;
-    private Button btnBannerUpdateNow;
-    private Button btnBannerDismiss;
+    private MaterialButton btnBannerUpdateNow;
+    private MaterialButton btnBannerDismiss;
     private WebView webView;
     private ScrollView panelSettings;
     private ScrollView panelOffline;
@@ -104,10 +104,12 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvTestResult;
     private TextView tvServerCount;
     private TextView tvThemeDesc;
-    private Button btnToggleMode;
-    private MaterialButton btnReload;
+    private MaterialButton btnScanQrTop, btnScanQrBig, btnToggleMode, btnReload;
+    private MaterialButton btnRetryOffline, btnSwitchOffline, btnScanOffline, btnVpnOffline;
+    private MaterialButton btnRefreshServers, btnToggleManual, btnTestConnect, btnSaveConnect;
+    private MaterialButton btnOpenTailscale, btnOpenTelegram;
     private EditText etServerName, etLanIp, etVpnIp, etPort;
-    private TextInputLayout tilLanIp, tilVpnIp, tilPort;
+    private TextInputLayout tilServerName, tilLanIp, tilVpnIp, tilPort;
     private MaterialSwitch swAutoFailover;
     private MaterialSwitch swAutoUpdate;
     private MaterialSwitch swDarkMode;
@@ -318,16 +320,16 @@ public class MainActivity extends AppCompatActivity {
         tvTestResult = findViewById(R.id.tvTestResult);
         tvServerCount = findViewById(R.id.tvServerCount);
         tvThemeDesc = findViewById(R.id.tvThemeDesc);
-        Button btnScanQrTop = findViewById(R.id.btnScanQrTop);
-        Button btnScanQrBig = findViewById(R.id.btnScanQrBig);
+        btnScanQrTop = findViewById(R.id.btnScanQrTop);
+        btnScanQrBig = findViewById(R.id.btnScanQrBig);
         btnToggleMode = findViewById(R.id.btnToggleMode);
         btnReload = findViewById(R.id.btnReload);
-        Button btnRetryOffline = findViewById(R.id.btnRetryOffline);
-        Button btnSwitchOffline = findViewById(R.id.btnSwitchOffline);
-        Button btnScanOffline = findViewById(R.id.btnScanOffline);
-        Button btnVpnOffline = findViewById(R.id.btnVpnOffline);
-        Button btnRefreshServers = findViewById(R.id.btnRefreshServers);
-        MaterialButton btnToggleManual = findViewById(R.id.btnToggleManual);
+        btnRetryOffline = findViewById(R.id.btnRetryOffline);
+        btnSwitchOffline = findViewById(R.id.btnSwitchOffline);
+        btnScanOffline = findViewById(R.id.btnScanOffline);
+        btnVpnOffline = findViewById(R.id.btnVpnOffline);
+        btnRefreshServers = findViewById(R.id.btnRefreshServers);
+        btnToggleManual = findViewById(R.id.btnToggleManual);
         View llManualBody = findViewById(R.id.llManualBody);
         if (btnToggleManual != null && llManualBody != null) {
             btnToggleManual.setOnClickListener(v -> {
@@ -340,6 +342,7 @@ public class MainActivity extends AppCompatActivity {
         etLanIp = findViewById(R.id.etLanIp);
         etVpnIp = findViewById(R.id.etVpnIp);
         etPort = findViewById(R.id.etPort);
+        tilServerName = findViewById(R.id.tilServerName);
         tilLanIp = findViewById(R.id.tilLanIp);
         tilVpnIp = findViewById(R.id.tilVpnIp);
         tilPort = findViewById(R.id.tilPort);
@@ -363,10 +366,10 @@ public class MainActivity extends AppCompatActivity {
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate);
         btnForceUpdate = findViewById(R.id.btnForceUpdate);
         llSavedServers = findViewById(R.id.llSavedServers);
-        Button btnTestConnect = findViewById(R.id.btnTestConnect);
-        Button btnSaveConnect = findViewById(R.id.btnSaveConnect);
-        Button btnOpenTailscale = findViewById(R.id.btnOpenTailscale);
-        Button btnOpenTelegram = findViewById(R.id.btnOpenTelegram);
+        btnTestConnect = findViewById(R.id.btnTestConnect);
+        btnSaveConnect = findViewById(R.id.btnSaveConnect);
+        btnOpenTailscale = findViewById(R.id.btnOpenTailscale);
+        btnOpenTelegram = findViewById(R.id.btnOpenTelegram);
         bottomNav = findViewById(R.id.bottomNav);
 
         // Android 15 edge-to-edge safe-area insets
@@ -576,6 +579,19 @@ public class MainActivity extends AppCompatActivity {
         etPort.setText(prefs.getString("port", "8088"));
     }
 
+    private void styleButton(MaterialButton b, int bg, int fg, int stroke, int strokeDp) {
+        if (b == null) return;
+        b.setBackgroundTintList(ColorStateList.valueOf(bg));
+        b.setTextColor(fg);
+        b.setIconTint(ColorStateList.valueOf(fg));
+        if (strokeDp > 0) {
+            b.setStrokeColor(ColorStateList.valueOf(stroke));
+            b.setStrokeWidth(dp(strokeDp));
+        } else {
+            b.setStrokeWidth(0);
+        }
+    }
+
     private void applyNativeTheme(boolean dark, boolean pushToWeb) {
         syncingThemeSwitch = true;
         try {
@@ -583,16 +599,32 @@ public class MainActivity extends AppCompatActivity {
         } finally {
             syncingThemeSwitch = false;
         }
-        int bgMain = Color.parseColor(dark ? "#0B1120" : "#F8FAFC");
-        int bgBar = Color.parseColor(dark ? "#0F172A" : "#FFFFFF");
-        int bgQuick = Color.parseColor(dark ? "#0D1628" : "#EFF6FF");
-        int bgDiv = Color.parseColor(dark ? "#1E2D45" : "#E2E8F0");
-        int bgCard = Color.parseColor(dark ? "#131C2E" : "#FFFFFF");
-        int bgCardBlue = Color.parseColor(dark ? "#0F2138" : "#F0F9FF");
-        int bgCardGreen = Color.parseColor(dark ? "#0F231C" : "#F0FDF4");
-        int strokeDef = Color.parseColor(dark ? "#1E2D45" : "#CBD5E1");
-        int inkPrimary = Color.parseColor(dark ? "#F8FAFC" : "#0F172A");
-        int inkSub = Color.parseColor(dark ? "#CBD5E1" : "#475569");
+        // UX/UI Pro Max Semantic Theme Tokens (WCAG >= 4.5:1):
+        // Dark Mode  = All Forest Emerald Green + High-Contrast Warm Amber VPN (Zero conflicting blue)
+        // Light Mode = Security Sky Blue Top/Bottom Nav & Buttons + Crisp White/Amber Contrast
+        int bgMain = Color.parseColor(dark ? "#050E0B" : "#F0F9FF");
+        int bgBar = Color.parseColor(dark ? "#062B1E" : "#0369A1");
+        int bgQuick = Color.parseColor(dark ? "#041F16" : "#E0F2FE");
+        int bgBarDiv = Color.parseColor(dark ? "#164E38" : "#075985");
+        int bgCard = Color.parseColor(dark ? "#0B1A15" : "#FFFFFF");
+        int bgInner = Color.parseColor(dark ? "#06120E" : "#F0F9FF");
+        int strokeCard = Color.parseColor(dark ? "#164E38" : "#BAE6FD");
+        int inkPrimary = Color.parseColor(dark ? "#F0FDF4" : "#0C4A6E");
+        int inkSub = Color.parseColor(dark ? "#A7C4B5" : "#475569");
+        int barInk = Color.parseColor(dark ? "#F0FDF4" : "#FFFFFF");
+
+        int priBtnBg = Color.parseColor(dark ? "#22C55E" : "#0275B8");
+        int priBtnInk = Color.parseColor(dark ? "#052E16" : "#FFFFFF");
+        int secBtnBg = Color.parseColor(dark ? "#0E3B2B" : "#E0F2FE");
+        int secBtnInk = Color.parseColor(dark ? "#A7F3D0" : "#0369A1");
+        int secBtnStroke = Color.parseColor(dark ? "#15803D" : "#7DD3FC");
+        int topPriBg = Color.parseColor(dark ? "#22C55E" : "#FFFFFF");
+        int topPriInk = Color.parseColor(dark ? "#052E16" : "#0369A1");
+        int topSecBg = Color.parseColor(dark ? "#0E3B2B" : "#075985");
+        int topSecInk = Color.parseColor(dark ? "#ECFDF5" : "#FFFFFF");
+        int topSecStroke = Color.parseColor(dark ? "#166534" : "#38BDF8");
+        int vpnBtnBg = Color.parseColor("#F59E0B");
+        int vpnBtnInk = Color.parseColor("#1C1917");
 
         if (rootLayout != null) rootLayout.setBackgroundColor(bgMain);
         if (contentContainer != null) contentContainer.setBackgroundColor(bgMain);
@@ -601,45 +633,110 @@ public class MainActivity extends AppCompatActivity {
         if (panelOffline != null) panelOffline.setBackgroundColor(bgMain);
         if (headerBar != null) headerBar.setBackgroundColor(bgBar);
         if (barQuickServers != null) barQuickServers.setBackgroundColor(bgQuick);
-        if (headerDivider != null) headerDivider.setBackgroundColor(bgDiv);
-        if (bottomNavDivider != null) bottomNavDivider.setBackgroundColor(bgDiv);
-        if (bottomNav != null) bottomNav.setBackgroundColor(bgBar);
-        if (tvHeaderTitle != null) tvHeaderTitle.setTextColor(inkPrimary);
+        if (headerDivider != null) headerDivider.setBackgroundColor(bgBarDiv);
+        if (bottomNavDivider != null) bottomNavDivider.setBackgroundColor(bgBarDiv);
+        if (bottomNav != null) {
+            bottomNav.setBackgroundColor(bgBar);
+            int[][] states = new int[][]{
+                    new int[]{android.R.attr.state_checked},
+                    new int[]{-android.R.attr.state_checked}
+            };
+            int[] navColors = new int[]{
+                    Color.parseColor(dark ? "#4ADE80" : "#FFFFFF"),
+                    Color.parseColor(dark ? "#86A998" : "#93C5FD")
+            };
+            ColorStateList navCsl = new ColorStateList(states, navColors);
+            bottomNav.setItemIconTintList(navCsl);
+            bottomNav.setItemTextColor(navCsl);
+        }
+        if (tvHeaderTitle != null) tvHeaderTitle.setTextColor(barInk);
+        if (progressBar != null) {
+            progressBar.setIndeterminateTintList(ColorStateList.valueOf(Color.parseColor(dark ? "#4ADE80" : "#FFFFFF")));
+        }
+        if (pbUpdate != null) {
+            pbUpdate.setProgressTintList(ColorStateList.valueOf(priBtnBg));
+        }
+        if (bannerUpdate != null) {
+            bannerUpdate.setBackgroundColor(Color.parseColor(dark ? "#092A1E" : "#E0F2FE"));
+        }
+        if (tvBannerUpdate != null) {
+            tvBannerUpdate.setTextColor(Color.parseColor(dark ? "#86EFAC" : "#0C4A6E"));
+        }
         if (tvThemeDesc != null) {
             tvThemeDesc.setText(dark
-                    ? "กำลังใช้โหมดกลางคืน (มืดถนอมสายตา) • ปิดสวิตช์เพื่อเปลี่ยนเป็นโหมดกลางวัน (สว่าง)"
-                    : "กำลังใช้โหมดกลางวัน (สว่าง) • เปิดสวิตช์เพื่อเปลี่ยนเป็นโหมดกลางคืน (มืดถนอมสายตา)");
+                    ? "โหมดกลางคืน (ธีมสีเขียวเข้มถนอมสายตา) • ปิดสวิตช์เพื่อใช้โหมดสว่างสีฟ้า"
+                    : "โหมดกลางวัน (ธีมสีฟ้าสว่างคมชัด) • เปิดสวิตช์เพื่อใช้โหมดกลางคืนสีเขียว");
         }
 
-        if (btnToggleMode instanceof MaterialButton) {
-            MaterialButton bt = (MaterialButton) btnToggleMode;
-            bt.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(dark ? "#1E293B" : "#F1F5F9")));
-            bt.setTextColor(inkPrimary);
-            bt.setStrokeColor(ColorStateList.valueOf(strokeDef));
-        }
-        if (btnReload != null) {
-            btnReload.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(dark ? "#1E293B" : "#F1F5F9")));
-            btnReload.setIconTint(ColorStateList.valueOf(inkPrimary));
-            btnReload.setStrokeColor(ColorStateList.valueOf(strokeDef));
+        // Top Bar Controls (High contrast against Dark Emerald / Light Sky Blue header)
+        styleButton(btnScanQrTop, topPriBg, topPriInk, 0, 0);
+        styleButton(btnToggleMode, topSecBg, topSecInk, topSecStroke, 1);
+        styleButton(btnReload, topSecBg, topSecInk, topSecStroke, 1);
+
+        // Primary CTA Buttons (Green in Night Mode / Sky Blue in Light Mode)
+        for (MaterialButton b : new MaterialButton[]{
+                btnCheckUpdate, btnScanQrBig, btnRetryOffline, btnSaveConnect, btnScanOffline, btnBannerUpdateNow
+        }) {
+            styleButton(b, priBtnBg, priBtnInk, 0, 0);
         }
 
-        if (cardSavedServers != null) { cardSavedServers.setCardBackgroundColor(bgCard); cardSavedServers.setStrokeColor(strokeDef); }
-        if (cardAutoUpdate != null) { cardAutoUpdate.setCardBackgroundColor(bgCard); cardAutoUpdate.setStrokeColor(strokeDef); }
-        if (cardVpn != null) { cardVpn.setCardBackgroundColor(bgCard); cardVpn.setStrokeColor(strokeDef); }
-        if (cardTheme != null) { cardTheme.setCardBackgroundColor(bgCard); cardTheme.setStrokeColor(strokeDef); }
-        if (cardManual != null) { cardManual.setCardBackgroundColor(bgCard); cardManual.setStrokeColor(strokeDef); }
-        if (cardOffline != null) { cardOffline.setCardBackgroundColor(bgCard); cardOffline.setStrokeColor(strokeDef); }
-        int verBoxBg = Color.parseColor(dark ? "#0B1120" : "#FFFFFF");
-        if (boxCurVer != null) boxCurVer.setBackgroundColor(verBoxBg);
-        if (boxLatestVer != null) boxLatestVer.setBackgroundColor(verBoxBg);
+        // Secondary Buttons
+        for (MaterialButton b : new MaterialButton[]{
+                btnRefreshServers, btnOpenTelegram, btnTestConnect, btnSwitchOffline, btnForceUpdate, btnBannerDismiss
+        }) {
+            styleButton(b, secBtnBg, secBtnInk, secBtnStroke, 1);
+        }
+
+        // Distinct High-Contrast Warm Amber Gold VPN Buttons (Zero clash with either Green or Blue)
+        styleButton(btnOpenTailscale, vpnBtnBg, vpnBtnInk, 0, 0);
+        styleButton(btnVpnOffline, vpnBtnBg, vpnBtnInk, 0, 0);
+
+        if (btnToggleManual != null) {
+            btnToggleManual.setTextColor(inkSub);
+        }
+
+        // Theme-matched Switches (Emerald in Dark / Security Sky Blue in Light)
+        int[][] swStates = new int[][]{
+                new int[]{android.R.attr.state_checked},
+                new int[]{-android.R.attr.state_checked}
+        };
+        ColorStateList swThumb = new ColorStateList(swStates, new int[]{
+                Color.parseColor(dark ? "#4ADE80" : "#0369A1"),
+                Color.parseColor(dark ? "#86A998" : "#FFFFFF")
+        });
+        ColorStateList swTrack = new ColorStateList(swStates, new int[]{
+                Color.parseColor(dark ? "#166534" : "#7DD3FC"),
+                Color.parseColor(dark ? "#1A2E25" : "#CBD5E1")
+        });
+        for (MaterialSwitch sw : new MaterialSwitch[]{swDarkMode, swAutoUpdate, swAutoFailover}) {
+            if (sw != null) {
+                sw.setThumbTintList(swThumb);
+                sw.setTrackTintList(swTrack);
+                sw.setTextColor(inkPrimary);
+            }
+        }
+
+        for (MaterialCardView c : new MaterialCardView[]{
+                cardSavedServers, cardAutoUpdate, cardVpn, cardTheme, cardManual, cardOffline
+        }) {
+            if (c != null) {
+                c.setCardBackgroundColor(bgCard);
+                c.setStrokeColor(strokeCard);
+            }
+        }
+        if (boxCurVer != null) boxCurVer.setBackgroundColor(bgInner);
+        if (boxLatestVer != null) boxLatestVer.setBackgroundColor(bgInner);
         if (tvInstalledVerBox != null) tvInstalledVerBox.setTextColor(inkPrimary);
+        if (tvLatestVerBox != null) {
+            tvLatestVerBox.setTextColor(Color.parseColor(dark ? "#4ADE80" : "#0275B8"));
+        }
 
-        // Retint text labels, switches & inputs inside Settings and Offline panels cleanly
-        int inputBg = Color.parseColor(dark ? "#0B1120" : "#F8FAFC");
-        for (TextInputLayout til : new TextInputLayout[]{tilLanIp, tilVpnIp, tilPort}) {
+        ColorStateList hintCsl = ColorStateList.valueOf(Color.parseColor(dark ? "#6EE7B7" : "#0369A1"));
+        for (TextInputLayout til : new TextInputLayout[]{tilServerName, tilLanIp, tilVpnIp, tilPort}) {
             if (til != null) {
-                til.setBoxBackgroundColor(inputBg);
-                til.setBoxStrokeColor(strokeDef);
+                til.setBoxBackgroundColor(bgInner);
+                til.setBoxStrokeColor(strokeCard);
+                til.setHintTextColor(hintCsl);
             }
         }
         for (EditText et : new EditText[]{etServerName, etLanIp, etVpnIp, etPort}) {
@@ -648,10 +745,11 @@ public class MainActivity extends AppCompatActivity {
         rethemeTextTree(panelSettings, dark, inkPrimary, inkSub);
         rethemeTextTree(panelOffline, dark, inkPrimary, inkSub);
 
+        // Both Dark Emerald (#062B1E) & Light Security Blue (#0369A1) bars use crisp light system icons
         WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (ctrl != null) {
-            ctrl.setAppearanceLightStatusBars(!dark);
-            ctrl.setAppearanceLightNavigationBars(!dark);
+            ctrl.setAppearanceLightStatusBars(false);
+            ctrl.setAppearanceLightNavigationBars(false);
         }
         getWindow().setStatusBarColor(bgBar);
         getWindow().setNavigationBarColor(bgBar);
@@ -667,12 +765,17 @@ public class MainActivity extends AppCompatActivity {
         if (v instanceof MaterialButton || v instanceof EditText) return;
         if (v == tvServerCount || v == tvAppVersion || v == tvInstalledVerBox || v == tvLatestVerBox
                 || v == tvUpdateStatus || v == tvUpdateProgress || v == tvTestResult || v == tvOfflineUrl) {
-            if (v == tvAppVersion) {
-                v.setBackgroundColor(Color.parseColor(dark ? "#0F172A" : "#DCFCE7"));
-                ((TextView) v).setTextColor(Color.parseColor(dark ? "#86EFAC" : "#15803D"));
-            } else if (v == tvServerCount) {
-                v.setBackgroundColor(Color.parseColor(dark ? "#1E3A5F" : "#DBEAFE"));
-                ((TextView) v).setTextColor(Color.parseColor(dark ? "#7DD3FC" : "#1D4ED8"));
+            if (v == tvAppVersion || v == tvServerCount) {
+                v.setBackgroundColor(Color.parseColor(dark ? "#0E3B2B" : "#E0F2FE"));
+                ((TextView) v).setTextColor(Color.parseColor(dark ? "#6EE7B7" : "#0369A1"));
+            } else if (v == tvOfflineUrl) {
+                v.setBackgroundColor(Color.parseColor(dark ? "#06120E" : "#E0F2FE"));
+                ((TextView) v).setTextColor(Color.parseColor(dark ? "#FCD34D" : "#0369A1"));
+            } else if (v == tvUpdateStatus) {
+                ((TextView) v).setTextColor(inkSub);
+            } else if (v == tvTestResult) {
+                v.setBackgroundColor(Color.parseColor(dark ? "#06120E" : "#F0F9FF"));
+                ((TextView) v).setTextColor(inkSub);
             }
             return;
         }
@@ -852,7 +955,7 @@ public class MainActivity extends AppCompatActivity {
             TextView lblPrefix = new TextView(this);
             lblPrefix.setText("เซิร์ฟเวอร์:");
             lblPrefix.setIncludeFontPadding(true);
-            lblPrefix.setTextColor(Color.parseColor(darkMode ? "#94A3B8" : "#475569"));
+            lblPrefix.setTextColor(Color.parseColor(darkMode ? "#A7C4B5" : "#0369A1"));
             lblPrefix.setTextSize(12.5f);
             lblPrefix.setTypeface(null, android.graphics.Typeface.BOLD);
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
@@ -878,15 +981,17 @@ public class MainActivity extends AppCompatActivity {
                 int txtColor;
                 int strokeColor;
                 if (active) {
-                    bgColor = Color.parseColor(st != null && st.checked && !st.online ? "#DC2626" : "#22C55E");
-                    txtColor = Color.parseColor(st != null && st.checked && !st.online ? "#FFFFFF" : "#052E16");
+                    boolean offlineNow = st != null && st.checked && !st.online;
+                    bgColor = Color.parseColor(offlineNow ? "#DC2626" : (darkMode ? "#22C55E" : "#0275B8"));
+                    txtColor = Color.parseColor(offlineNow ? "#FFFFFF" : (darkMode ? "#052E16" : "#FFFFFF"));
                     strokeColor = bgColor;
                 } else {
-                    bgColor = Color.parseColor(darkMode ? "#172A45" : "#FFFFFF");
-                    txtColor = Color.parseColor(st != null && st.checked && !st.online
+                    boolean offlineNow = st != null && st.checked && !st.online;
+                    bgColor = Color.parseColor(darkMode ? "#0B291E" : "#FFFFFF");
+                    txtColor = Color.parseColor(offlineNow
                             ? (darkMode ? "#FCA5A5" : "#DC2626")
-                            : (darkMode ? "#E0F2FE" : "#0369A1"));
-                    strokeColor = Color.parseColor(st != null && st.checked && !st.online ? "#EF4444" : "#38BDF8");
+                            : (darkMode ? "#A7F3D0" : "#0369A1"));
+                    strokeColor = Color.parseColor(offlineNow ? "#EF4444" : (darkMode ? "#15803D" : "#7DD3FC"));
                 }
                 chip.setTextColor(txtColor);
                 chip.setBackgroundTintList(ColorStateList.valueOf(bgColor));
@@ -914,9 +1019,9 @@ public class MainActivity extends AppCompatActivity {
             btnAddChip.setText("+ ตั้งค่า");
             btnAddChip.setIncludeFontPadding(true);
             btnAddChip.setTextSize(12.5f);
-            btnAddChip.setTextColor(Color.parseColor(darkMode ? "#CBD5E1" : "#334155"));
-            btnAddChip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(darkMode ? "#1E293B" : "#E2E8F0")));
-            btnAddChip.setStrokeColor(ColorStateList.valueOf(Color.parseColor(darkMode ? "#334155" : "#CBD5E1")));
+            btnAddChip.setTextColor(Color.parseColor(darkMode ? "#A7F3D0" : "#0369A1"));
+            btnAddChip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(darkMode ? "#0E3B2B" : "#FFFFFF")));
+            btnAddChip.setStrokeColor(ColorStateList.valueOf(Color.parseColor(darkMode ? "#166534" : "#7DD3FC")));
             btnAddChip.setStrokeWidth(dp(1));
             btnAddChip.setCornerRadius(dp(18));
             btnAddChip.setInsetTop(0);
@@ -935,7 +1040,7 @@ public class MainActivity extends AppCompatActivity {
             TextView empty = new TextView(this);
             empty.setText("ยังไม่มีประวัติเครื่องเซิร์ฟเวอร์ — สแกน QR หรือบันทึกด้านล่างเพื่อเก็บรายการไว้สลับใช้งาน");
             empty.setIncludeFontPadding(true);
-            empty.setTextColor(Color.parseColor(darkMode ? "#94A3B8" : "#475569"));
+            empty.setTextColor(Color.parseColor(darkMode ? "#A7C4B5" : "#475569"));
             empty.setTextSize(13.5f);
             llSavedServers.addView(empty);
             return;
@@ -956,8 +1061,10 @@ public class MainActivity extends AppCompatActivity {
 
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(16));
-            bg.setColor(Color.parseColor(active ? (darkMode ? "#0E2D24" : "#DCFCE7") : (darkMode ? "#0B1628" : "#FFFFFF")));
-            bg.setStroke(dp(active ? 2 : 1), Color.parseColor(active ? "#22C55E" : "#38BDF8"));
+            bg.setColor(Color.parseColor(active ? (darkMode ? "#0C2E20" : "#E0F2FE") : (darkMode ? "#06120E" : "#F8FAFC")));
+            bg.setStroke(dp(active ? 2 : 1), Color.parseColor(active
+                    ? (darkMode ? "#22C55E" : "#0275B8")
+                    : (darkMode ? "#164E38" : "#BAE6FD")));
             row.setBackground(bg);
 
             LinearLayout info = new LinearLayout(this);
@@ -969,7 +1076,7 @@ public class MainActivity extends AppCompatActivity {
             TextView tvTitle = new TextView(this);
             tvTitle.setText(osTag + p.displayTitle());
             tvTitle.setIncludeFontPadding(true);
-            tvTitle.setTextColor(Color.parseColor(active ? (darkMode ? "#86EFAC" : "#15803D") : (darkMode ? "#F8FAFC" : "#0F172A")));
+            tvTitle.setTextColor(Color.parseColor(active ? (darkMode ? "#86EFAC" : "#0369A1") : (darkMode ? "#F0FDF4" : "#0C4A6E")));
             tvTitle.setTextSize(15.5f);
             tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
             info.addView(tvTitle);
@@ -978,7 +1085,7 @@ public class MainActivity extends AppCompatActivity {
             String sub = "Wi-Fi: " + p.lanIp + ":" + p.port + (p.vpnIp.isEmpty() ? "" : "  •  VPN: " + p.vpnIp);
             tvSub.setText(sub);
             tvSub.setIncludeFontPadding(true);
-            tvSub.setTextColor(Color.parseColor(darkMode ? "#CBD5E1" : "#475569"));
+            tvSub.setTextColor(Color.parseColor(darkMode ? "#A7C4B5" : "#475569"));
             tvSub.setTextSize(12.5f);
             tvSub.setPadding(0, dp(3), 0, 0);
             info.addView(tvSub);
@@ -991,7 +1098,7 @@ public class MainActivity extends AppCompatActivity {
             tvLive.setPadding(0, dp(4), 0, 0);
             if (st == null || !st.checked) {
                 tvLive.setText("● กำลังเช็กสถานะ..." + (active ? "  • ใช้งานอยู่" : ""));
-                tvLive.setTextColor(Color.parseColor(darkMode ? "#FDE047" : "#CA8A04"));
+                tvLive.setTextColor(Color.parseColor(darkMode ? "#FDE047" : "#B45309"));
             } else if (st.online) {
                 String msTxt = st.latencyMs > 0 ? (" (" + st.latencyMs + " ms)") : "";
                 tvLive.setText("● ออนไลน์" + msTxt + (active ? "  • กำลังใช้งาน" : ""));
@@ -1008,8 +1115,8 @@ public class MainActivity extends AppCompatActivity {
                 MaterialButton btnUse = new MaterialButton(this);
                 btnUse.setText("สลับเลย");
                 btnUse.setIncludeFontPadding(true);
-                btnUse.setTextColor(Color.parseColor("#052E16"));
-                btnUse.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#38BDF8")));
+                btnUse.setTextColor(Color.parseColor(darkMode ? "#052E16" : "#FFFFFF"));
+                btnUse.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(darkMode ? "#22C55E" : "#0275B8")));
                 btnUse.setCornerRadius(dp(12));
                 btnUse.setTextSize(13f);
                 btnUse.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -1031,8 +1138,8 @@ public class MainActivity extends AppCompatActivity {
                 MaterialButton btnDel = new MaterialButton(this);
                 btnDel.setText("ลบ");
                 btnDel.setIncludeFontPadding(true);
-                btnDel.setTextColor(Color.parseColor("#FCA5A5"));
-                btnDel.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1E293B")));
+                btnDel.setTextColor(Color.parseColor(darkMode ? "#FCA5A5" : "#B91C1C"));
+                btnDel.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(darkMode ? "#2A1215" : "#FEE2E2")));
                 btnDel.setCornerRadius(dp(12));
                 btnDel.setTextSize(12.5f);
                 btnDel.setInsetTop(0);
@@ -1388,7 +1495,7 @@ public class MainActivity extends AppCompatActivity {
         if (!validateAndSaveInputs()) return;
         final String targetUrl = getActiveBaseUrl();
         tvTestResult.setVisibility(View.VISIBLE);
-        tvTestResult.setTextColor(Color.parseColor("#38BDF8"));
+        tvTestResult.setTextColor(Color.parseColor(darkMode ? "#FCD34D" : "#0369A1"));
         tvTestResult.setText("กำลังทดสอบการเชื่อมต่อ " + targetUrl + " ...");
         progressBar.setVisibility(View.VISIBLE);
 
@@ -1401,12 +1508,12 @@ public class MainActivity extends AppCompatActivity {
                     lastLatencyMs = res.latencyMs;
                     recordServerMetadata(res);
                     updateHeader(ConnectionState.ONLINE);
-                    tvTestResult.setTextColor(Color.parseColor("#4ADE80"));
+                    tvTestResult.setTextColor(Color.parseColor(darkMode ? "#4ADE80" : "#15803D"));
                     String extra = res.summary.isEmpty() ? "" : " • " + res.summary;
                     tvTestResult.setText("เชื่อมต่อสำเร็จ (" + res.latencyMs + " ms" + extra + ")");
                 } else {
                     updateHeader(ConnectionState.OFFLINE);
-                    tvTestResult.setTextColor(Color.parseColor("#F87171"));
+                    tvTestResult.setTextColor(Color.parseColor(darkMode ? "#F87171" : "#DC2626"));
                     tvTestResult.setText("เชื่อมต่อไม่ได้ที่ " + targetUrl
                             + " — เช็กว่าคอมเปิดโปรแกรมอยู่และเปิดพอร์ต Firewall 8088 แล้ว");
                 }
@@ -1508,16 +1615,16 @@ public class MainActivity extends AppCompatActivity {
 
         if (state == ConnectionState.ONLINE) {
             tvModeStatus.setText(modeLabel + " • " + host + pingTxt);
-            tvModeStatus.setTextColor(Color.parseColor("#86EFAC"));
-            viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#22C55E")));
+            tvModeStatus.setTextColor(Color.parseColor("#DCFCE7"));
+            viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#4ADE80")));
         } else if (state == ConnectionState.CONNECTING) {
             tvModeStatus.setText("กำลังเชื่อมต่อ " + modeLabel + " • " + host);
-            tvModeStatus.setTextColor(Color.parseColor("#FDE047"));
+            tvModeStatus.setTextColor(Color.parseColor("#FEF08A"));
             viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FACC15")));
         } else {
             tvModeStatus.setText("ออฟไลน์ • " + host);
-            tvModeStatus.setTextColor(Color.parseColor("#FCA5A5"));
-            viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#EF4444")));
+            tvModeStatus.setTextColor(Color.parseColor("#FECACA"));
+            viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#F87171")));
         }
 
         btnToggleMode.setText(useVpn ? "Wi-Fi" : "VPN");
@@ -1697,7 +1804,7 @@ public class MainActivity extends AppCompatActivity {
         if (userInitiated) {
             btnCheckUpdate.setEnabled(false);
             btnCheckUpdate.setText("กำลังตรวจสอบเวอร์ชันล่าสุด...");
-            tvUpdateStatus.setTextColor(Color.parseColor("#38BDF8"));
+            tvUpdateStatus.setTextColor(Color.parseColor(darkMode ? "#FCD34D" : "#0369A1"));
             tvUpdateStatus.setText("กำลังเช็กเวอร์ชันใหม่จาก GitHub Releases...");
         }
 
@@ -1709,11 +1816,11 @@ public class MainActivity extends AppCompatActivity {
                 if (!info.ok) {
                     if (tvLatestVerBox != null) {
                         tvLatestVerBox.setText("เช็กไม่ได้");
-                        tvLatestVerBox.setTextColor(Color.parseColor("#FCA5A5"));
+                        tvLatestVerBox.setTextColor(Color.parseColor(darkMode ? "#FCA5A5" : "#DC2626"));
                     }
                     if (userInitiated) {
                         btnCheckUpdate.setText("ตรวจหาและอัปเดตตอนนี้");
-                        tvUpdateStatus.setTextColor(Color.parseColor("#FCA5A5"));
+                        tvUpdateStatus.setTextColor(Color.parseColor(darkMode ? "#FCA5A5" : "#DC2626"));
                         tvUpdateStatus.setText("ยังตรวจสอบเวอร์ชันล่าสุดไม่ได้ — กรุณาเช็กอินเทอร์เน็ตแล้วลองใหม่");
                     }
                     return;
@@ -1723,11 +1830,11 @@ public class MainActivity extends AppCompatActivity {
                 latestFoundApkUrl = info.apkUrl;
                 if (tvLatestVerBox != null) {
                     tvLatestVerBox.setText("v" + info.version);
-                    tvLatestVerBox.setTextColor(Color.parseColor(darkMode ? "#86EFAC" : "#15803D"));
+                    tvLatestVerBox.setTextColor(Color.parseColor(darkMode ? "#4ADE80" : "#0275B8"));
                 }
                 int cmp = compareVersions(info.version, installed);
                 if (cmp > 0) {
-                    tvUpdateStatus.setTextColor(Color.parseColor("#86EFAC"));
+                    tvUpdateStatus.setTextColor(Color.parseColor(darkMode ? "#86EFAC" : "#0369A1"));
                     tvUpdateStatus.setText("พบเวอร์ชันใหม่ v" + info.version + " (ปัจจุบัน v" + installed
                             + ") จาก " + info.sourceLabel + " — แตะปุ่มด้านล่างเพื่ออัปเดตทันที");
                     btnCheckUpdate.setText("อัปเดตเป็น v" + info.version + " ทันที");
@@ -1745,7 +1852,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                 } else {
                     btnCheckUpdate.setText("ตรวจหาและอัปเดตตอนนี้");
-                    tvUpdateStatus.setTextColor(Color.parseColor("#86EFAC"));
+                    tvUpdateStatus.setTextColor(Color.parseColor(darkMode ? "#86EFAC" : "#15803D"));
                     tvUpdateStatus.setText("เป็นเวอร์ชันล่าสุดแล้ว (v" + installed + ") • อัปเดตจาก " + info.sourceLabel);
                     if (userInitiated) {
                         btnForceUpdate.setVisibility(View.VISIBLE);
@@ -1765,7 +1872,7 @@ public class MainActivity extends AppCompatActivity {
         pbUpdate.setVisibility(View.VISIBLE);
         pbUpdate.setIndeterminate(true);
         tvUpdateProgress.setVisibility(View.VISIBLE);
-        tvUpdateProgress.setTextColor(Color.parseColor("#38BDF8"));
+        tvUpdateProgress.setTextColor(Color.parseColor(darkMode ? "#FCD34D" : "#0369A1"));
         tvUpdateProgress.setText("กำลังเชื่อมต่อเพื่อดาวน์โหลดไฟล์ติดตั้ง...");
 
         updatePool.execute(() -> {
