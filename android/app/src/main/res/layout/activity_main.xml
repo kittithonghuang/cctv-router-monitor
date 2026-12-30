@@ -147,6 +147,27 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <!-- Always-Visible Quick Server Switcher Bar (Linux / Windows 1-Tap Switch) -->
+    <HorizontalScrollView
+        android:id="@+id/barQuickServers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#0D1628"
+        android:clipToPadding="false"
+        android:paddingStart="12dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="7dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/llQuickServers"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
     <!-- Optional Auto-Update Available Banner (Hidden until newer version detected) -->
     <LinearLayout
         android:id="@+id/bannerUpdate"
@@ -348,7 +369,7 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- Material 3 Dark Connection & iOS Share Settings -->
+        <!-- Material 3 Dark Settings: Server Switcher -> Auto-Update -> QR -> Manual Config -->
         <ScrollView
             android:id="@+id/panelSettings"
             android:layout_width="match_parent"
@@ -364,68 +385,17 @@
                 android:orientation="vertical"
                 android:paddingBottom="16dp">
 
-                <!-- Hero QR Sync Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
-                    app:cardBackgroundColor="#131C2E"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="#22C55E"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="เชื่อมต่อเร็วสุดด้วย QR Code"
-                            android:textColor="#F8FAFC"
-                            android:textSize="17sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:lineSpacingExtra="3dp"
-                            android:text="เปิดโปรแกรมบนคอม (Windows / Linux) กดปุ่ม เปิดดูบนมือถือ แล้วส่อง QR ด้านขวา ซิงก์ทั้ง IP บ้านและ VPN อัตโนมัติ"
-                            android:textColor="#94A3B8"
-                            android:textSize="13.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnScanQrBig"
-                            android:layout_width="match_parent"
-                            android:layout_height="52dp"
-                            android:layout_marginTop="14dp"
-                            android:text="สแกน QR Code เชื่อมต่อทันที"
-                            android:textColor="#052E16"
-                            android:textSize="15sp"
-                            android:textStyle="bold"
-                            app:backgroundTint="#22C55E"
-                            app:cornerRadius="14dp"
-                            app:icon="@drawable/ic_qr_scan"
-                            app:iconGravity="textStart"
-                            app:iconTint="#052E16" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Saved Server Profiles Switcher (Linux / Windows) -->
+                <!-- 1. Prominent Saved Server Profiles Switcher (Linux / Windows) — TOP OF SCREEN -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardSavedServers"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="14dp"
-                    app:cardBackgroundColor="#131C2E"
+                    app:cardBackgroundColor="#0F2138"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
                     app:strokeColor="#38BDF8"
-                    app:strokeWidth="1dp">
+                    app:strokeWidth="2dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -433,20 +403,43 @@
                         android:orientation="vertical"
                         android:padding="18dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="สลับเครื่องเซิร์ฟเวอร์ที่เคยเชื่อมต่อ"
-                            android:textColor="#F8FAFC"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="สลับเซิร์ฟเวอร์ที่เคยเชื่อมต่อ"
+                                android:textColor="#F8FAFC"
+                                android:textSize="17.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvServerCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="#1E3A5F"
+                                android:paddingStart="10dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="4dp"
+                                android:text="1 เครื่อง"
+                                android:textColor="#7DD3FC"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="แตะเพื่อสลับระหว่างเครื่อง Linux และ Windows ที่เคยเชื่อมต่อไว้ได้ทันที (กรณีอีกเครื่องปิดอยู่)"
-                            android:textColor="#94A3B8"
+                            android:layout_marginTop="5dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text="แตะเพื่อสลับระหว่างเครื่อง Linux และ Windows ที่เคยเชื่อมต่อไว้ได้ทันทีในปุ่มเดียว (หรือกดแถบสลับเครื่องด้านบนสุดของหน้ากล้องสด)"
+                            android:textColor="#CBD5E1"
                             android:textSize="13sp" />
 
                         <LinearLayout
@@ -458,17 +451,17 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Auto-Update Card (In-App 1-Tap OTA Update without Re-Scanning QR) -->
+                <!-- 2. Auto-Update Card (In-App 1-Tap OTA Update without Re-Scanning QR) -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardAutoUpdate"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="14dp"
-                    app:cardBackgroundColor="#131C2E"
+                    app:cardBackgroundColor="#0F231C"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
                     app:strokeColor="#22C55E"
-                    app:strokeWidth="1dp">
+                    app:strokeWidth="2dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -488,7 +481,7 @@
                                 android:layout_weight="1"
                                 android:text="อัปเดตแอปอัตโนมัติ"
                                 android:textColor="#F8FAFC"
-                                android:textSize="16sp"
+                                android:textSize="17sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -500,7 +493,7 @@
                                 android:paddingTop="4dp"
                                 android:paddingEnd="10dp"
                                 android:paddingBottom="4dp"
-                                android:text="v1.5.0"
+                                android:text="v1.5.1"
                                 android:textColor="#86EFAC"
                                 android:textSize="12.5sp"
                                 android:textStyle="bold"
@@ -514,7 +507,7 @@
                             android:layout_marginTop="6dp"
                             android:lineSpacingExtra="3dp"
                             android:text="อัปเดตในแอปได้ทันทีโดยไม่ต้องโหลดใหม่หรือสแกน QR ใหม่ ค่าเซิร์ฟเวอร์เดิมอยู่ครบทั้งหมด"
-                            android:textColor="#94A3B8"
+                            android:textColor="#CBD5E1"
                             android:textSize="13sp" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -583,6 +576,57 @@
                                 app:strokeColor="#334155"
                                 app:strokeWidth="1dp" />
                         </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 3. Hero QR Sync Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    app:cardBackgroundColor="#131C2E"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#1E2D45"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="เพิ่ม / เชื่อมต่อเครื่องใหม่ด้วย QR Code"
+                            android:textColor="#F8FAFC"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:lineSpacingExtra="3dp"
+                            android:text="เปิดโปรแกรมบนคอม (Windows หรือ Linux) กดปุ่ม เปิดดูบนมือถือ แล้วส่อง QR ด้านขวา ระบบจะบันทึกเพิ่มเข้าลิสต์สลับเซิร์ฟเวอร์ให้อัตโนมัติ"
+                            android:textColor="#94A3B8"
+                            android:textSize="13.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnScanQrBig"
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:layout_marginTop="14dp"
+                            android:text="สแกน QR Code เพิ่ม / เชื่อมต่อเครื่อง"
+                            android:textColor="#052E16"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#22C55E"
+                            app:cornerRadius="14dp"
+                            app:icon="@drawable/ic_qr_scan"
+                            app:iconGravity="textStart"
+                            app:iconTint="#052E16" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -765,54 +809,22 @@
                             app:iconTint="#38BDF8"
                             app:strokeColor="#1E3A5F"
                             app:strokeWidth="1dp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- iOS / iPhone Standalone Web App Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#131C2E"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="#1E2D45"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="ดูกล้องบน iPhone / iPad (iOS Web App)"
-                            android:textColor="#F8FAFC"
-                            android:textSize="15.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:lineSpacingExtra="3dp"
-                            android:text="ไม่ต้องใช้เครื่อง Mac หรือลงผ่าน App Store: เปิดลิงก์เซิร์ฟเวอร์ใน Safari บน iPhone แล้วแตะปุ่มแชร์ → เพิ่มไปยังหน้าจอโฮม (Add to Home Screen) จะได้แอปเต็มจอพร้อมดูสดและคลิปย้อนหลังทันที"
-                            android:textColor="#94A3B8"
-                            android:textSize="13sp" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCopyIosLink"
+                            android:id="@+id/btnOpenTelegram"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
-                            android:layout_marginTop="12dp"
-                            android:text="คัดลอกลิงก์ไปเปิดใน Safari บน iPhone"
-                            android:textColor="#E2E8F0"
-                            android:textSize="13.5sp"
+                            android:layout_marginTop="8dp"
+                            android:text="เปิดแอป Telegram (ดูแชตแจ้งเตือน)"
+                            android:textColor="#7DD3FC"
+                            android:textSize="14sp"
                             android:textStyle="bold"
-                            app:backgroundTint="#1E293B"
-                            app:cornerRadius="12dp"
-                            app:strokeColor="#334155"
+                            app:backgroundTint="#0F172A"
+                            app:cornerRadius="14dp"
+                            app:icon="@drawable/ic_telegram"
+                            app:iconGravity="textStart"
+                            app:iconTint="#38BDF8"
+                            app:strokeColor="#1E3A5F"
                             app:strokeWidth="1dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>

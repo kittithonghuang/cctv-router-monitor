@@ -25,13 +25,59 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stime
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
 _status_cache = {"ts": 0.0, "data": None}
 _net_cache = {"ts": 0.0, "lan": "", "ts_ip": "", "busy": False}
+_tg_cache = {"token": "", "url": "", "ts": 0.0, "busy": False}
 _snap_cache = {}
 _snap_lock = threading.Lock()
+
+
+def _refresh_tg_bot_url_async(token):
+    if not token or _tg_cache["busy"]:
+        return
+    _tg_cache["busy"] = True
+
+    def _run():
+        url_out = ""
+        try:
+            import urllib.request
+            req = urllib.request.Request(
+                f"https://api.telegram.org/bot{token}/getMe",
+                headers={"User-Agent": f"CCTVMonitor/{APP_VERSION}"},
+            )
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            uname = ((data.get("result") or {}).get("username") or "").strip()
+            if uname:
+                url_out = f"https://t.me/{uname}"
+        except Exception:
+            pass
+        finally:
+            _tg_cache["token"] = token
+            if url_out:
+                _tg_cache["url"] = url_out
+            _tg_cache["ts"] = time.time()
+            _tg_cache["busy"] = False
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def get_telegram_bot_url(cfg=None):
+    try:
+        if cfg is None:
+            cfg = load_cfg()
+        token = ((cfg.get("Telegram") or {}).get("BotToken") or "").strip()
+    except Exception:
+        token = ""
+    if not token:
+        return ""
+    now_s = time.time()
+    if _tg_cache["token"] != token or (not _tg_cache["url"] and (now_s - _tg_cache["ts"]) > 300.0):
+        _refresh_tg_bot_url_async(token)
+    return _tg_cache["url"] if _tg_cache["token"] == token else ""
 
 
 def load_cfg():
@@ -1075,6 +1121,10 @@ function openLive(idx, name, startFullscreen) {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
         <span>เซฟภาพ</span>
       </a>
+      <button type="button" class="btn btn-secondary" onclick="openTelegramApp()" title="เปิดแอป Telegram">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        <span>Telegram</span>
+      </button>
       <button type="button" class="btn btn-primary" onclick="toggleLiveFullscreen()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
         <span>เต็มจอ</span>
@@ -1141,15 +1191,20 @@ function closeViewer() {
   bridgeViewerOpen(false);
 }
 
-async function sendTelegramTest(idx) {
-  toast('กำลังถ่ายภาพและอัดคลิป 5 วิ ส่งเข้า Telegram...');
+let cachedTelegramUrl = '';
+function openTelegramApp() {
+  const url = cachedTelegramUrl || 'https://t.me/';
   try {
-    const r = await fetch('/api/test-telegram/' + idx, { method: 'POST' });
-    const d = await r.json();
-    toast(d.ok ? 'ส่งภาพและคลิปเข้า Telegram สำเร็จแล้ว!' : 'ส่งไม่สำเร็จ กรุณาเช็กการตั้งค่า Telegram บนคอม');
-  } catch (e) {
-    toast('ส่งไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
-  }
+    if (window.AndroidBridge && window.AndroidBridge.openTelegram) {
+      window.AndroidBridge.openTelegram(cachedTelegramUrl || '');
+      return;
+    }
+    if (window.AndroidBridge && window.AndroidBridge.openExternalUrl) {
+      window.AndroidBridge.openExternalUrl(url);
+      return;
+    }
+  } catch (e) {}
+  window.open(url, '_blank', 'noopener');
 }
 
 let statusBusy = false;
@@ -1162,6 +1217,7 @@ async function loadStatus(forceSnap) {
     const r = await fetch('/api/status', { signal: ctrl.signal });
     clearTimeout(timer);
     const d = await r.json();
+    if (d.telegram_url) cachedTelegramUrl = d.telegram_url;
     const tq = forceSnap ? Date.now() : Math.floor(Date.now() / 15000);
 
     document.getElementById('hdrSub').textContent =
@@ -1177,6 +1233,10 @@ async function loadStatus(forceSnap) {
       </div>
       <div class="r-right">
         <span class="stat-chip">ออนไลน์ ${d.online_count}/${d.cameras.length}</span>
+        <button type="button" class="mini-theme-btn" onclick="openTelegramApp()" aria-label="เปิดแอป Telegram ดูแชตแจ้งเตือน" title="เปิด Telegram" style="width:auto;padding:0 10px;gap:5px;color:#38BDF8;border-color:#1E3A5F">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span style="font-size:12px;font-weight:700">Telegram</span>
+        </button>
         ${IS_IN_APP ? `<button type="button" class="mini-theme-btn" onclick="toggleTheme()" aria-label="สลับธีมมืดสว่าง"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2"/></svg></button>` : ''}
       </div>`;
 
@@ -1674,6 +1734,7 @@ class MobileHandler(BaseHTTPRequestHandler):
                 "hostname": socket.gethostname(),
                 "lan_ip": lan_cached,
                 "tailscale_ip": ts_cached,
+                "telegram_url": get_telegram_bot_url(),
             })
             return
 
@@ -1687,7 +1748,7 @@ class MobileHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
-        if path == "/download/apk":
+        if path in ("/download/apk", "/download/app.apk"):
             apk_candidates = [
                 os.path.join(SCRIPT_DIR, "CCTV-Monitor-Mobile.apk"),
                 r"c:\AI\CCTV-Mobile-Android\app\build\outputs\apk\debug\app-debug.apk",
@@ -1759,6 +1820,7 @@ class MobileHandler(BaseHTTPRequestHandler):
                 "router": {"ip": r_ip, "online": r_on},
                 "lan_ip": get_lan_ip(),
                 "tailscale_ip": get_tailscale_ip(),
+                "telegram_url": get_telegram_bot_url(cfg),
                 "online_count": sum(1 for x in c_ons if x),
                 "cameras": cam_list,
             }

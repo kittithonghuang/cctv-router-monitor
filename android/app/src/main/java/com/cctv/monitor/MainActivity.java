@@ -80,6 +80,8 @@ public class MainActivity extends AppCompatActivity {
 
     private View headerBar;
     private View headerDivider;
+    private View barQuickServers;
+    private LinearLayout llQuickServers;
     private View bottomNavDivider;
     private View bannerUpdate;
     private TextView tvBannerUpdate;
@@ -93,6 +95,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvModeStatus;
     private TextView tvOfflineUrl;
     private TextView tvTestResult;
+    private TextView tvServerCount;
     private Button btnToggleMode;
     private EditText etServerName, etLanIp, etVpnIp, etPort;
     private TextInputLayout tilLanIp, tilVpnIp, tilPort;
@@ -118,6 +121,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean updateDownloading = false;
     private String latestFoundVersion = "";
     private String latestFoundApkUrl = "";
+    private String cachedTelegramUrl = "";
     private File pendingInstallApk = null;
     private long lastLatencyMs = -1;
 
@@ -233,6 +237,11 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void openTelegram(String botUrl) {
+            mainHandler.post(() -> openTelegramApp(botUrl));
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -245,9 +254,12 @@ public class MainActivity extends AppCompatActivity {
         useVpn = prefs.getBoolean("use_vpn", false);
         autoFailover = prefs.getBoolean("auto_failover", true);
         autoUpdateEnabled = prefs.getBoolean("auto_update", true);
+        cachedTelegramUrl = prefs.getString("telegram_url", "");
 
         headerBar = findViewById(R.id.headerBar);
         headerDivider = findViewById(R.id.headerDivider);
+        barQuickServers = findViewById(R.id.barQuickServers);
+        llQuickServers = findViewById(R.id.llQuickServers);
         bottomNavDivider = findViewById(R.id.bottomNavDivider);
         bannerUpdate = findViewById(R.id.bannerUpdate);
         tvBannerUpdate = findViewById(R.id.tvBannerUpdate);
@@ -261,6 +273,7 @@ public class MainActivity extends AppCompatActivity {
         tvModeStatus = findViewById(R.id.tvModeStatus);
         tvOfflineUrl = findViewById(R.id.tvOfflineUrl);
         tvTestResult = findViewById(R.id.tvTestResult);
+        tvServerCount = findViewById(R.id.tvServerCount);
         Button btnScanQrTop = findViewById(R.id.btnScanQrTop);
         Button btnScanQrBig = findViewById(R.id.btnScanQrBig);
         btnToggleMode = findViewById(R.id.btnToggleMode);
@@ -287,7 +300,7 @@ public class MainActivity extends AppCompatActivity {
         Button btnTestConnect = findViewById(R.id.btnTestConnect);
         Button btnSaveConnect = findViewById(R.id.btnSaveConnect);
         Button btnOpenTailscale = findViewById(R.id.btnOpenTailscale);
-        Button btnCopyIosLink = findViewById(R.id.btnCopyIosLink);
+        Button btnOpenTelegram = findViewById(R.id.btnOpenTelegram);
         bottomNav = findViewById(R.id.bottomNav);
 
         // Android 15 edge-to-edge safe-area insets
@@ -406,14 +419,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        btnCopyIosLink.setOnClickListener(v -> {
-            String link = getActiveBaseUrl();
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("CCTV iOS Web App", link));
-                Toast.makeText(this, "คัดลอกลิงก์แล้ว: " + link, Toast.LENGTH_LONG).show();
-            }
-        });
+        btnOpenTelegram.setOnClickListener(v -> openTelegramApp(cachedTelegramUrl));
 
         bottomNav.setOnItemSelectedListener(item -> {
             if (syncingNavFromJs) return true;
@@ -426,6 +432,7 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             } else if (id == R.id.nav_manual) {
                 currentTab = "manual";
+                updateQuickServerBarVisibility();
                 panelSettings.setVisibility(View.GONE);
                 panelOffline.setVisibility(View.GONE);
                 webView.setVisibility(View.VISIBLE);
@@ -433,6 +440,7 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             } else if (id == R.id.nav_settings) {
                 currentTab = "settings";
+                updateQuickServerBarVisibility();
                 renderSavedServers();
                 webView.setVisibility(View.GONE);
                 panelOffline.setVisibility(View.GONE);
@@ -487,12 +495,19 @@ public class MainActivity extends AppCompatActivity {
         etPort.setText(prefs.getString("port", "8088"));
     }
 
+    private void updateQuickServerBarVisibility() {
+        if (barQuickServers == null) return;
+        boolean show = !isFullscreen && ("live".equals(currentTab) || "recs".equals(currentTab));
+        barQuickServers.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
     private void applyNativeFullscreen(boolean on) {
         if (isFinishing() || isDestroyed()) return;
         isFullscreen = on;
         int vis = on ? View.GONE : View.VISIBLE;
         headerBar.setVisibility(vis);
         headerDivider.setVisibility(vis);
+        updateQuickServerBarVisibility();
         if (bannerUpdate != null) {
             bannerUpdate.setVisibility((!on && updateBannerVisible) ? View.VISIBLE : View.GONE);
         }
@@ -587,9 +602,73 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderSavedServers() {
         llSavedServers.removeAllViews();
+        if (llQuickServers != null) llQuickServers.removeAllViews();
         List<ServerProfile> list = loadSavedServers();
         String curLan = prefs.getString("lan_ip", "").trim();
         String curPort = prefs.getString("port", "8088").trim();
+        if (tvServerCount != null) {
+            tvServerCount.setText(list.size() + " เครื่อง");
+        }
+
+        // Top Always-Visible Quick Switcher Bar (1-Tap Linux / Windows Switch right above Live Cameras)
+        if (llQuickServers != null) {
+            TextView lblPrefix = new TextView(this);
+            lblPrefix.setText("เซิร์ฟเวอร์:");
+            lblPrefix.setTextColor(Color.parseColor("#94A3B8"));
+            lblPrefix.setTextSize(12f);
+            lblPrefix.setTypeface(null, android.graphics.Typeface.BOLD);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            plp.setMarginEnd(dp(8));
+            lblPrefix.setLayoutParams(plp);
+            llQuickServers.addView(lblPrefix);
+
+            for (ServerProfile p : list) {
+                boolean active = p.lanIp.equalsIgnoreCase(curLan) && p.port.equals(curPort);
+                MaterialButton chip = new MaterialButton(this);
+                String tag = p.platform.isEmpty() ? p.displayTitle() : (p.platform + " (" + p.lanIp + ")");
+                chip.setText((active ? "● " : "") + tag);
+                chip.setTextSize(12.5f);
+                chip.setTypeface(null, android.graphics.Typeface.BOLD);
+                chip.setTextColor(Color.parseColor(active ? "#052E16" : "#E0F2FE"));
+                chip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(active ? "#22C55E" : "#172A45")));
+                chip.setStrokeColor(ColorStateList.valueOf(Color.parseColor(active ? "#4ADE80" : "#38BDF8")));
+                chip.setStrokeWidth(dp(1));
+                chip.setCornerRadius(dp(18));
+                chip.setInsetTop(0);
+                chip.setInsetBottom(0);
+                chip.setMinimumWidth(0);
+                chip.setMinWidth(0);
+                chip.setPadding(dp(12), 0, dp(12), 0);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+                clp.setMarginEnd(dp(8));
+                chip.setLayoutParams(clp);
+                chip.setOnClickListener(v -> {
+                    if (!active) selectSavedServer(p);
+                    else connectAndLoad(true);
+                });
+                llQuickServers.addView(chip);
+            }
+
+            MaterialButton btnAddChip = new MaterialButton(this);
+            btnAddChip.setText("+ สลับ / เพิ่มเครื่อง");
+            btnAddChip.setTextSize(12f);
+            btnAddChip.setTextColor(Color.parseColor("#CBD5E1"));
+            btnAddChip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1E293B")));
+            btnAddChip.setStrokeColor(ColorStateList.valueOf(Color.parseColor("#334155")));
+            btnAddChip.setStrokeWidth(dp(1));
+            btnAddChip.setCornerRadius(dp(18));
+            btnAddChip.setInsetTop(0);
+            btnAddChip.setInsetBottom(0);
+            btnAddChip.setMinimumWidth(0);
+            btnAddChip.setMinWidth(0);
+            btnAddChip.setPadding(dp(11), 0, dp(11), 0);
+            btnAddChip.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
+            btnAddChip.setOnClickListener(v -> bottomNav.setSelectedItemId(R.id.nav_settings));
+            llQuickServers.addView(btnAddChip);
+        }
 
         if (list.isEmpty()) {
             TextView empty = new TextView(this);
@@ -606,16 +685,16 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(10), dp(10));
+            row.setPadding(dp(14), dp(12), dp(12), dp(12));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(8);
+            rlp.bottomMargin = dp(10);
             row.setLayoutParams(rlp);
 
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(14));
-            bg.setColor(Color.parseColor(active ? "#172A45" : "#0B1120"));
-            bg.setStroke(dp(1), Color.parseColor(active ? "#22C55E" : "#334155"));
+            bg.setCornerRadius(dp(16));
+            bg.setColor(Color.parseColor(active ? "#0E2D24" : "#0B1628"));
+            bg.setStroke(dp(active ? 2 : 1), Color.parseColor(active ? "#22C55E" : "#38BDF8"));
             row.setBackground(bg);
 
             LinearLayout info = new LinearLayout(this);
@@ -623,38 +702,50 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             info.setLayoutParams(ilp);
 
+            String osTag = p.platform.isEmpty() ? "" : ("[" + p.platform.toUpperCase() + "] ");
             TextView tvTitle = new TextView(this);
-            tvTitle.setText(p.displayTitle() + (active ? "  • ใช้งานอยู่" : ""));
+            tvTitle.setText(osTag + p.displayTitle());
             tvTitle.setTextColor(Color.parseColor(active ? "#86EFAC" : "#F8FAFC"));
-            tvTitle.setTextSize(14f);
+            tvTitle.setTextSize(15f);
             tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
             info.addView(tvTitle);
 
             TextView tvSub = new TextView(this);
-            String sub = "Wi-Fi: " + p.lanIp + ":" + p.port + (p.vpnIp.isEmpty() ? "" : "  |  VPN: " + p.vpnIp);
+            String sub = "Wi-Fi: " + p.lanIp + ":" + p.port + (p.vpnIp.isEmpty() ? "" : "  •  VPN: " + p.vpnIp);
             tvSub.setText(sub);
-            tvSub.setTextColor(Color.parseColor("#94A3B8"));
-            tvSub.setTextSize(12f);
-            tvSub.setPadding(0, dp(2), 0, 0);
+            tvSub.setTextColor(Color.parseColor("#CBD5E1"));
+            tvSub.setTextSize(12.5f);
+            tvSub.setPadding(0, dp(3), 0, 0);
             info.addView(tvSub);
+
+            if (active) {
+                TextView tvBadge = new TextView(this);
+                tvBadge.setText("● กำลังเชื่อมต่อเครื่องนี้อยู่");
+                tvBadge.setTextColor(Color.parseColor("#4ADE80"));
+                tvBadge.setTextSize(12f);
+                tvBadge.setTypeface(null, android.graphics.Typeface.BOLD);
+                tvBadge.setPadding(0, dp(3), 0, 0);
+                info.addView(tvBadge);
+            }
 
             row.addView(info);
 
             if (!active) {
                 MaterialButton btnUse = new MaterialButton(this);
-                btnUse.setText("เลือก");
+                btnUse.setText("สลับเลย");
                 btnUse.setTextColor(Color.parseColor("#052E16"));
-                btnUse.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#22C55E")));
-                btnUse.setCornerRadius(dp(10));
-                btnUse.setTextSize(12f);
+                btnUse.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#38BDF8")));
+                btnUse.setCornerRadius(dp(12));
+                btnUse.setTextSize(13f);
+                btnUse.setTypeface(null, android.graphics.Typeface.BOLD);
                 btnUse.setInsetTop(0);
                 btnUse.setInsetBottom(0);
                 btnUse.setMinimumWidth(0);
                 btnUse.setMinWidth(0);
-                btnUse.setPadding(dp(12), 0, dp(12), 0);
+                btnUse.setPadding(dp(14), 0, dp(14), 0);
                 LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
-                blp.setMarginStart(dp(6));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
+                blp.setMarginStart(dp(8));
                 btnUse.setLayoutParams(blp);
                 btnUse.setOnClickListener(v -> selectSavedServer(p));
                 row.addView(btnUse);
@@ -665,15 +756,15 @@ public class MainActivity extends AppCompatActivity {
                 btnDel.setText("ลบ");
                 btnDel.setTextColor(Color.parseColor("#FCA5A5"));
                 btnDel.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1E293B")));
-                btnDel.setCornerRadius(dp(10));
-                btnDel.setTextSize(11.5f);
+                btnDel.setCornerRadius(dp(12));
+                btnDel.setTextSize(12f);
                 btnDel.setInsetTop(0);
                 btnDel.setInsetBottom(0);
                 btnDel.setMinimumWidth(0);
                 btnDel.setMinWidth(0);
                 btnDel.setPadding(dp(10), 0, dp(10), 0);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
                 dlp.setMarginStart(dp(6));
                 btnDel.setLayoutParams(dlp);
                 btnDel.setOnClickListener(v -> removeSavedServer(p));
@@ -756,6 +847,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void switchToServerTab(String targetTab) {
         currentTab = targetTab;
+        updateQuickServerBarVisibility();
         panelSettings.setVisibility(View.GONE);
         String activeBase = getActiveBaseUrl();
         if (serverReachable && activeBase.equals(loadedServerUrl)
@@ -855,8 +947,9 @@ public class MainActivity extends AppCompatActivity {
         final String hostname;
         final String detectedLan;
         final String detectedVpn;
+        final String telegramUrl;
 
-        ProbeResult(boolean ok, long latencyMs, String summary, String platform, String hostname, String detectedLan, String detectedVpn) {
+        ProbeResult(boolean ok, long latencyMs, String summary, String platform, String hostname, String detectedLan, String detectedVpn, String telegramUrl) {
             this.ok = ok;
             this.latencyMs = latencyMs;
             this.summary = summary;
@@ -864,6 +957,7 @@ public class MainActivity extends AppCompatActivity {
             this.hostname = hostname;
             this.detectedLan = detectedLan;
             this.detectedVpn = detectedVpn;
+            this.telegramUrl = telegramUrl;
         }
     }
 
@@ -890,12 +984,14 @@ public class MainActivity extends AppCompatActivity {
                     String hostname = "";
                     String dLan = "";
                     String dVpn = "";
+                    String tgUrl = "";
                     try {
                         JSONObject obj = new JSONObject(sb.toString());
                         platform = obj.optString("platform", "");
                         hostname = obj.optString("hostname", "");
                         dLan = obj.optString("lan_ip", "");
                         dVpn = obj.optString("tailscale_ip", "");
+                        tgUrl = obj.optString("telegram_url", "");
                         if (obj.has("version")) {
                             summary = (platform.isEmpty() ? "เซิร์ฟเวอร์" : platform) + " v" + obj.optString("version");
                         } else if (obj.has("online_count")) {
@@ -903,14 +999,14 @@ public class MainActivity extends AppCompatActivity {
                         }
                     } catch (Exception ignored) {
                     }
-                    return new ProbeResult(true, elapsed, summary, platform, hostname, dLan, dVpn);
+                    return new ProbeResult(true, elapsed, summary, platform, hostname, dLan, dVpn, tgUrl);
                 }
             } catch (Exception ignored) {
             } finally {
                 if (conn != null) conn.disconnect();
             }
         }
-        return new ProbeResult(false, -1, "", "", "", "", "");
+        return new ProbeResult(false, -1, "", "", "", "", "", "");
     }
 
     private void recordServerMetadata(ProbeResult res) {
@@ -928,6 +1024,10 @@ public class MainActivity extends AppCompatActivity {
         if (curVpn.isEmpty() && !res.detectedVpn.isEmpty()) {
             curVpn = res.detectedVpn;
             prefs.edit().putString("vpn_ip", curVpn).apply();
+        }
+        if (res.telegramUrl != null && !res.telegramUrl.isEmpty()) {
+            cachedTelegramUrl = res.telegramUrl;
+            prefs.edit().putString("telegram_url", cachedTelegramUrl).apply();
         }
         upsertSavedServer(new ServerProfile(curName, curLan, curVpn, curPort, res.platform));
         loadInputsFromPrefs();
@@ -1170,7 +1270,50 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
-        return "1.5.0";
+        return "1.5.1";
+    }
+
+    private void openTelegramApp(String botUrl) {
+        String target = (botUrl != null && !botUrl.trim().isEmpty()) ? botUrl.trim() : cachedTelegramUrl;
+        String[] tgPackages = new String[]{
+                "org.telegram.messenger",
+                "org.telegram.messenger.web",
+                "org.thunderdog.challegram"
+        };
+        String installedPkg = null;
+        for (String pkg : tgPackages) {
+            if (getPackageManager().getLaunchIntentForPackage(pkg) != null) {
+                installedPkg = pkg;
+                break;
+            }
+        }
+        try {
+            if (target != null && (target.startsWith("https://t.me/") || target.startsWith("tg://"))) {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(target));
+                if (installedPkg != null) {
+                    intent.setPackage(installedPkg);
+                }
+                startActivity(intent);
+                return;
+            }
+            if (installedPkg != null) {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(installedPkg);
+                if (launch != null) {
+                    startActivity(launch);
+                    return;
+                }
+            }
+            Toast.makeText(this, "กำลังเปิดหน้าดาวน์โหลดแอป Telegram...", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=org.telegram.messenger")));
+        } catch (Exception ex) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                        (target != null && target.startsWith("http")) ? target : "https://t.me/")));
+            } catch (Exception ignored) {
+                Toast.makeText(this, "ไม่สามารถเปิดแอป Telegram ได้", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     private static int compareVersions(String a, String b) {
@@ -1259,7 +1402,7 @@ public class MainActivity extends AppCompatActivity {
                 JSONObject obj = new JSONObject(sb.toString());
                 String ver = obj.optString("version", "").replaceFirst("^[vV]", "").trim();
                 if (!ver.isEmpty()) {
-                    return new UpdateInfo(true, ver, base + "download/app.apk", "เซิร์ฟเวอร์ในบ้าน");
+                    return new UpdateInfo(true, ver, base + "download/apk", "เซิร์ฟเวอร์ในบ้าน");
                 }
             }
         } catch (Exception ignored) {
