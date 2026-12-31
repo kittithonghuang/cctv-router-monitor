@@ -1225,21 +1225,23 @@ function Show-MobileDialog {
     if (-not $lan) { $lan = '127.0.0.1' }
     $lanUrl = "http://${lan}:8088/"
     $apkUrl = "http://${lan}:8088/download/apk"
+    $iosUrl = "http://${lan}:8088/download/ios-profile"
 
     $tsIp = ''
     $tsExe = @("$env:ProgramFiles\Tailscale\tailscale.exe", "${env:ProgramFiles(x86)}\Tailscale\tailscale.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($tsExe) { try { $tsIp = (& $tsExe ip -4 2>$null | Select-Object -First 1).Trim() } catch {} }
     $vpnUrl = if ($tsIp) { "http://${tsIp}:8088/" } else { '(ยังไม่ได้เปิด Tailscale — กดปุ่ม VPN / สาย LAN เพื่อติดตั้ง)' }
 
-    # Generate BOTH QR codes: Left = Download APK, Right = Connect & Sync inside App
+    # Generate 3 QR codes: Android APK, Android Connect/Sync, iPhone/iPad iOS 1-Tap Profile
     $qrPayload = "http://${lan}:8088/?lan=${lan}&vpn=${tsIp}&port=8088"
     $qrApkPng  = Join-Path $ScriptDir 'qr_apk.png'
     $qrConnPng = Join-Path $ScriptDir 'qr_mobile.png'
+    $qrIosPng  = Join-Path $ScriptDir 'qr_ios.png'
     if (Test-Path $VenvPython) {
         try {
             $psi = New-Object System.Diagnostics.ProcessStartInfo
             $psi.FileName = $VenvPython
-            $psi.Arguments = "-c `"import qrcode; qrcode.make('$apkUrl', box_size=8, border=2).save(r'$qrApkPng'); qrcode.make('$qrPayload', box_size=8, border=2).save(r'$qrConnPng')`""
+            $psi.Arguments = "-c `"import qrcode; qrcode.make('$apkUrl', box_size=8, border=2).save(r'$qrApkPng'); qrcode.make('$qrPayload', box_size=8, border=2).save(r'$qrConnPng'); qrcode.make('$iosUrl', box_size=8, border=2).save(r'$qrIosPng')`""
             $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
             $qp = [System.Diagnostics.Process]::Start($psi)
             [void]$qp.WaitForExit(5000)
@@ -1247,26 +1249,26 @@ function Show-MobileDialog {
     }
 
     $d = New-Object System.Windows.Forms.Form
-    $d.Text = 'เปิดดูกล้องบนมือถือ — สแกน QR โหลดแอป + สแกนเชื่อมต่อ'
-    $d.Size = New-Object System.Drawing.Size(760, 580)
+    $d.Text = 'เปิดดูกล้องบนมือถือ — QR Code สำหรับ Android และ iPhone / iPad (iOS)'
+    $d.Size = New-Object System.Drawing.Size(920, 585)
     $d.StartPosition = 'CenterParent'
     $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
     $d.Font = $font; $d.BackColor = $ColWhite
 
     $h = New-Object System.Windows.Forms.Label
-    $h.Text = 'เชื่อมต่อมือถือใน 2 ขั้นตอน (ต่อ Wi-Fi บ้านเดียวกัน + เปิดพอร์ต Firewall 8088 ด้านล่าง)'
-    $h.Location = '20,14'; $h.Size = '710,28'; $h.Font = $cardTitle; $h.ForeColor = $ColBlue
+    $h.Text = 'สแกน QR เพื่อติดตั้งและเชื่อมต่อมือถือ (ต่อ Wi-Fi บ้านเดียวกัน + เปิดพอร์ต Firewall 8088 ด้านล่าง)'
+    $h.Location = '20,14'; $h.Size = '870,28'; $h.Font = $cardTitle; $h.ForeColor = $ColBlue
 
-    # QR 1 (Left): Download APK
+    # QR 1 (Left): Download Android APK
     $pnlQr1 = New-Object System.Windows.Forms.Panel
-    $pnlQr1.Location = '20,52'; $pnlQr1.Size = '345,310'; $pnlQr1.BackColor = $ColBtnBg; $pnlQr1.BorderStyle = 'FixedSingle'
+    $pnlQr1.Location = '20,52'; $pnlQr1.Size = '278,310'; $pnlQr1.BackColor = $ColBtnBg; $pnlQr1.BorderStyle = 'FixedSingle'
 
     $lblQ1Top = New-Object System.Windows.Forms.Label
-    $lblQ1Top.Text = 'ขั้นที่ 1: โหลดแอปมือถือ (APK)'
-    $lblQ1Top.Location = '8,10'; $lblQ1Top.Size = '328,28'; $lblQ1Top.TextAlign = 'MiddleCenter'; $lblQ1Top.Font = $boldFont; $lblQ1Top.ForeColor = $ColBlue
+    $lblQ1Top.Text = 'Android (1): โหลดแอป .apk'
+    $lblQ1Top.Location = '6,10'; $lblQ1Top.Size = '264,28'; $lblQ1Top.TextAlign = 'MiddleCenter'; $lblQ1Top.Font = $boldFont; $lblQ1Top.ForeColor = $ColBlue
 
     $picQr1 = New-Object System.Windows.Forms.PictureBox
-    $picQr1.Location = '62,42'; $picQr1.Size = '220,220'; $picQr1.SizeMode = 'Zoom'; $picQr1.BackColor = $ColWhite
+    $picQr1.Location = '34,42'; $picQr1.Size = '210,210'; $picQr1.SizeMode = 'Zoom'; $picQr1.BackColor = $ColWhite
     if (Test-Path $qrApkPng) {
         try {
             $b1img = [System.IO.File]::ReadAllBytes($qrApkPng)
@@ -1274,20 +1276,20 @@ function Show-MobileDialog {
         } catch {}
     }
     $lblQ1Sub = New-Object System.Windows.Forms.Label
-    $lblQ1Sub.Text = 'สแกนด้วยกล้องมือถือทั่วไป เพื่อโหลดติดตั้งแอป'
-    $lblQ1Sub.Location = '8,268'; $lblQ1Sub.Size = '328,32'; $lblQ1Sub.TextAlign = 'MiddleCenter'; $lblQ1Sub.Font = $subFont; $lblQ1Sub.ForeColor = $ColSub
+    $lblQ1Sub.Text = 'ส่องกล้อง Android โหลดไฟล์ติดตั้งแอป'
+    $lblQ1Sub.Location = '6,260'; $lblQ1Sub.Size = '264,38'; $lblQ1Sub.TextAlign = 'MiddleCenter'; $lblQ1Sub.Font = $subFont; $lblQ1Sub.ForeColor = $ColSub
     $pnlQr1.Controls.AddRange(@($lblQ1Top, $picQr1, $lblQ1Sub))
 
-    # QR 2 (Right): Connect & Sync
+    # QR 2 (Middle): Android Connect & Sync
     $pnlQr2 = New-Object System.Windows.Forms.Panel
-    $pnlQr2.Location = '380,52'; $pnlQr2.Size = '345,310'; $pnlQr2.BackColor = $ColBtnBg; $pnlQr2.BorderStyle = 'FixedSingle'
+    $pnlQr2.Location = '312,52'; $pnlQr2.Size = '278,310'; $pnlQr2.BackColor = $ColBtnBg; $pnlQr2.BorderStyle = 'FixedSingle'
 
     $lblQ2Top = New-Object System.Windows.Forms.Label
-    $lblQ2Top.Text = 'ขั้นที่ 2: สแกนเชื่อมต่อและซิงก์กล้อง'
-    $lblQ2Top.Location = '8,10'; $lblQ2Top.Size = '328,28'; $lblQ2Top.TextAlign = 'MiddleCenter'; $lblQ2Top.Font = $boldFont; $lblQ2Top.ForeColor = $ColGreen
+    $lblQ2Top.Text = 'Android (2): ซิงก์เชื่อมต่อกล้อง'
+    $lblQ2Top.Location = '6,10'; $lblQ2Top.Size = '264,28'; $lblQ2Top.TextAlign = 'MiddleCenter'; $lblQ2Top.Font = $boldFont; $lblQ2Top.ForeColor = $ColGreen
 
     $picQr2 = New-Object System.Windows.Forms.PictureBox
-    $picQr2.Location = '62,42'; $picQr2.Size = '220,220'; $picQr2.SizeMode = 'Zoom'; $picQr2.BackColor = $ColWhite
+    $picQr2.Location = '34,42'; $picQr2.Size = '210,210'; $picQr2.SizeMode = 'Zoom'; $picQr2.BackColor = $ColWhite
     if (Test-Path $qrConnPng) {
         try {
             $b2img = [System.IO.File]::ReadAllBytes($qrConnPng)
@@ -1295,41 +1297,62 @@ function Show-MobileDialog {
         } catch {}
     }
     $lblQ2Sub = New-Object System.Windows.Forms.Label
-    $lblQ2Sub.Text = 'เปิดแอป "CCTV บ้าน" -> กด "สแกน QR" ส่องอันนี้'
-    $lblQ2Sub.Location = '8,268'; $lblQ2Sub.Size = '328,32'; $lblQ2Sub.TextAlign = 'MiddleCenter'; $lblQ2Sub.Font = $subFont; $lblQ2Sub.ForeColor = $ColGreen
+    $lblQ2Sub.Text = 'เปิดแอป "CCTV บ้าน" กด "QR" ส่องอันนี้'
+    $lblQ2Sub.Location = '6,260'; $lblQ2Sub.Size = '264,38'; $lblQ2Sub.TextAlign = 'MiddleCenter'; $lblQ2Sub.Font = $subFont; $lblQ2Sub.ForeColor = $ColGreen
     $pnlQr2.Controls.AddRange(@($lblQ2Top, $picQr2, $lblQ2Sub))
+
+    # QR 3 (Right): iPhone / iPad (iOS 1-Tap Profile via Safari)
+    $pnlQr3 = New-Object System.Windows.Forms.Panel
+    $pnlQr3.Location = '604,52'; $pnlQr3.Size = '282,310'; $pnlQr3.BackColor = $ColBtnBg; $pnlQr3.BorderStyle = 'FixedSingle'
+
+    $lblQ3Top = New-Object System.Windows.Forms.Label
+    $lblQ3Top.Text = 'iPhone / iPad (iOS): ติดตั้ง 1 แตะ'
+    $lblQ3Top.Location = '6,10'; $lblQ3Top.Size = '268,28'; $lblQ3Top.TextAlign = 'MiddleCenter'; $lblQ3Top.Font = $boldFont; $lblQ3Top.ForeColor = $ColTeal
+
+    $picQr3 = New-Object System.Windows.Forms.PictureBox
+    $picQr3.Location = '36,42'; $picQr3.Size = '210,210'; $picQr3.SizeMode = 'Zoom'; $picQr3.BackColor = $ColWhite
+    if (Test-Path $qrIosPng) {
+        try {
+            $b3img = [System.IO.File]::ReadAllBytes($qrIosPng)
+            $picQr3.Image = [System.Drawing.Image]::FromStream((New-Object System.IO.MemoryStream(,$b3img)))
+        } catch {}
+    }
+    $lblQ3Sub = New-Object System.Windows.Forms.Label
+    $lblQ3Sub.Text = 'ส่องกล้อง iPhone เปิด Safari โหลดโปรไฟล์เต็มจอ'
+    $lblQ3Sub.Location = '6,260'; $lblQ3Sub.Size = '268,38'; $lblQ3Sub.TextAlign = 'MiddleCenter'; $lblQ3Sub.Font = $subFont; $lblQ3Sub.ForeColor = $ColTeal
+    $pnlQr3.Controls.AddRange(@($lblQ3Top, $picQr3, $lblQ3Sub))
 
     # Bottom: Links & Firewall button
     $l1 = New-Object System.Windows.Forms.Label; $l1.Text = 'ในบ้าน (Wi-Fi):'; $l1.Location = '20,380'; $l1.Size = '120,26'; $l1.Font = $boldFont
-    $t1 = New-Object System.Windows.Forms.TextBox; $t1.Text = $lanUrl; $t1.ReadOnly = $true; $t1.Location = '145,377'; $t1.Size = '380,30'
-    $b1 = New-Object System.Windows.Forms.Button; $b1.Text = 'คัดลอก'; $b1.Location = '535,374'; $b1.Size = '90,34'; $b1.FlatStyle = 'Flat'
+    $t1 = New-Object System.Windows.Forms.TextBox; $t1.Text = $lanUrl; $t1.ReadOnly = $true; $t1.Location = '145,377'; $t1.Size = '535,30'
+    $b1 = New-Object System.Windows.Forms.Button; $b1.Text = 'คัดลอก'; $b1.Location = '690,374'; $b1.Size = '92,34'; $b1.FlatStyle = 'Flat'
     $b1.Add_Click({ [System.Windows.Forms.Clipboard]::SetText($lanUrl); Add-Log "คัดลอกลิงก์มือถือแล้ว: $lanUrl" })
-    $b1o = New-Object System.Windows.Forms.Button; $b1o.Text = 'เปิดดู'; $b1o.Location = '633,374'; $b1o.Size = '92,34'; $b1o.FlatStyle = 'Flat'; $b1o.BackColor = $ColBlue; $b1o.ForeColor = $ColWhite
+    $b1o = New-Object System.Windows.Forms.Button; $b1o.Text = 'เปิดดู'; $b1o.Location = '790,374'; $b1o.Size = '96,34'; $b1o.FlatStyle = 'Flat'; $b1o.BackColor = $ColBlue; $b1o.ForeColor = $ColWhite
     $b1o.Add_Click({ Start-Process $lanUrl })
 
     $l2 = New-Object System.Windows.Forms.Label; $l2.Text = 'นอกบ้าน (VPN):'; $l2.Location = '20,422'; $l2.Size = '120,26'; $l2.Font = $boldFont
-    $t2 = New-Object System.Windows.Forms.TextBox; $t2.Text = $vpnUrl; $t2.ReadOnly = $true; $t2.Location = '145,419'; $t2.Size = '480,30'
-    $b2 = New-Object System.Windows.Forms.Button; $b2.Text = 'คัดลอก'; $b2.Location = '633,416'; $b2.Size = '92,34'; $b2.FlatStyle = 'Flat'
+    $t2 = New-Object System.Windows.Forms.TextBox; $t2.Text = $vpnUrl; $t2.ReadOnly = $true; $t2.Location = '145,419'; $t2.Size = '635,30'
+    $b2 = New-Object System.Windows.Forms.Button; $b2.Text = 'คัดลอก'; $b2.Location = '790,416'; $b2.Size = '96,34'; $b2.FlatStyle = 'Flat'
     $b2.Enabled = [bool]$tsIp
     $b2.Add_Click({ if ($tsIp) { [System.Windows.Forms.Clipboard]::SetText($vpnUrl); Add-Log "คัดลอกลิงก์ VPN แล้ว: $vpnUrl" } })
 
     $bFw = New-Object System.Windows.Forms.Button
-    $bFw.Text = 'เปิดพอร์ต Firewall (8088) ให้มือถือสแกนโหลดและเชื่อมต่อได้'; $bFw.Location = '20,474'; $bFw.Size = '465,44'; $bFw.FlatStyle = 'Flat'
+    $bFw.Text = 'เปิดพอร์ต Firewall (8088) ให้มือถือสแกนโหลดและเชื่อมต่อได้'; $bFw.Location = '20,474'; $bFw.Size = '500,44'; $bFw.FlatStyle = 'Flat'
     $bFw.BackColor = $ColTeal; $bFw.ForeColor = $ColWhite; $bFw.Font = $boldFont
     $bFw.Add_Click({
         try {
             $p = Start-Process netsh -ArgumentList 'advfirewall firewall add rule name="CCTV Mobile App 8088" dir=in action=allow protocol=TCP localport=8088' -Verb RunAs -Wait -PassThru -WindowStyle Hidden
             if ($p.ExitCode -eq 0) {
                 Add-Log 'เปิดพอร์ต Firewall 8088 เรียบร้อยแล้ว — มือถือสแกน QR โหลดและเชื่อมต่อได้เลย'
-                [System.Windows.Forms.MessageBox]::Show('เปิดพอร์ต 8088 สำเร็จ! ตอนนี้สแกน QR ด้านซ้ายเพื่อโหลดแอป และ QR ด้านขวาเพื่อเชื่อมต่อได้เลยค่ะ', 'สำเร็จ', 'OK', 'Information') | Out-Null
+                [System.Windows.Forms.MessageBox]::Show('เปิดพอร์ต 8088 สำเร็จ! ตอนนี้สแกน QR สำหรับ Android หรือ iPhone ได้เลยค่ะ', 'สำเร็จ', 'OK', 'Information') | Out-Null
             }
         } catch {}
     })
 
-    $bClose = New-Object System.Windows.Forms.Button; $bClose.Text = 'ปิดหน้าต่าง'; $bClose.Location = '605,474'; $bClose.Size = '120,44'; $bClose.FlatStyle = 'Flat'
+    $bClose = New-Object System.Windows.Forms.Button; $bClose.Text = 'ปิดหน้าต่าง'; $bClose.Location = '766,474'; $bClose.Size = '120,44'; $bClose.FlatStyle = 'Flat'
     $bClose.Add_Click({ $d.Close() })
 
-    $d.Controls.AddRange(@($h, $pnlQr1, $pnlQr2, $l1, $t1, $b1, $b1o, $l2, $t2, $b2, $bFw, $bClose))
+    $d.Controls.AddRange(@($h, $pnlQr1, $pnlQr2, $pnlQr3, $l1, $t1, $b1, $b1o, $l2, $t2, $b2, $bFw, $bClose))
     [void]$d.ShowDialog($form)
 }
 

@@ -1277,24 +1277,26 @@ class CctvLinuxApp(tk.Tk):
 
         lan_url = f"http://{lan}:8088/"
         apk_url = f"http://{lan}:8088/download/apk"
+        ios_url = f"http://{lan}:8088/download/ios-profile"
         vpn_url = f"http://{ts_ip}:8088/" if ts_ip else "(ยังไม่ได้เปิด Tailscale — กดปุ่ม VPN / 24 ชม. เพื่อติดตั้ง)"
         qr_payload = f"http://{lan}:8088/?lan={lan}&vpn={ts_ip}&port=8088"
 
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         compact_dlg = sh <= 820
-        qr_px = 180 if compact_dlg else 210
-        dw = min(780, max(660, sw - 40))
-        dh = min(580 if not compact_dlg else 545, max(490, sh - 60))
+        qr_px = 160 if compact_dlg else 185
+        dw = min(940, max(780, sw - 40))
+        dh = min(580 if not compact_dlg else 540, max(490, sh - 60))
 
         qr_apk_png = os.path.join(SCRIPT_DIR, "qr_apk.png")
         qr_conn_png = os.path.join(SCRIPT_DIR, "qr_mobile.png")
+        qr_ios_png = os.path.join(SCRIPT_DIR, "qr_ios.png")
         qr_err = ""
         try:
             import qrcode
             from PIL import Image
             resample = getattr(getattr(Image, "Resampling", Image), "NEAREST")
-            for data_str, out_p in ((apk_url, qr_apk_png), (qr_payload, qr_conn_png)):
+            for data_str, out_p in ((apk_url, qr_apk_png), (qr_payload, qr_conn_png), (ios_url, qr_ios_png)):
                 img = qrcode.make(data_str, box_size=8, border=2).convert("RGB")
                 img = img.resize((qr_px, qr_px), resample)
                 img.save(out_p, format="PNG")
@@ -1302,11 +1304,11 @@ class CctvLinuxApp(tk.Tk):
             qr_err = str(ex)
 
         d = tk.Toplevel(self)
-        d.title("เปิดดูกล้องบนมือถือ — สแกน QR โหลดแอป + สแกนเชื่อมต่อ")
+        d.title("เปิดดูกล้องบนมือถือ — QR Code สำหรับ Android และ iPhone / iPad (iOS)")
         px = max(0, (sw - dw) // 2)
         py = max(0, (sh - dh - 40) // 2)
         d.geometry(f"{dw}x{dh}+{px}+{py}")
-        d.minsize(640, 480)
+        d.minsize(720, 480)
         d.configure(bg=COL_WHITE)
         d.transient(self)
         d.grab_set()
@@ -1317,22 +1319,23 @@ class CctvLinuxApp(tk.Tk):
 
         tk.Label(
             wrap,
-            text="เชื่อมต่อมือถือใน 2 ขั้นตอน (ต่อ Wi-Fi บ้านเดียวกัน + เปิดพอร์ต Firewall 8088 ด้านล่าง)",
+            text="สแกน QR เพื่อติดตั้งและเชื่อมต่อมือถือ (ต่อ Wi-Fi บ้านเดียวกัน + เปิดพอร์ต Firewall 8088 ด้านล่าง)",
             bg=COL_WHITE,
             fg=COL_BLUE,
             font=self.f_card,
             anchor="w",
         ).pack(fill="x", pady=(0, 8))
 
-        # Side-by-side Dual QR Code Cards (matching Windows exactly)
+        # Side-by-side 3 QR Code Cards (Android APK, Android Sync, iPhone/iPad iOS)
         qr_row = tk.Frame(wrap, bg=COL_WHITE)
         qr_row.pack(fill="x", pady=(0, 10))
         qr_row.columnconfigure(0, weight=1)
         qr_row.columnconfigure(1, weight=1)
+        qr_row.columnconfigure(2, weight=1)
 
         def _make_qr_panel(col_idx, title_txt, title_fg, png_path, sub_txt, sub_fg):
-            pnl = tk.Frame(qr_row, bg=COL_GRAY_BG, highlightthickness=1, highlightbackground="#CBD5E1", padx=10, pady=8)
-            pnl.grid(row=0, column=col_idx, sticky="nsew", padx=(0 if col_idx == 0 else 7, 7 if col_idx == 0 else 0))
+            pnl = tk.Frame(qr_row, bg=COL_GRAY_BG, highlightthickness=1, highlightbackground="#CBD5E1", padx=8, pady=8)
+            pnl.grid(row=0, column=col_idx, sticky="nsew", padx=(0 if col_idx == 0 else 6, 0 if col_idx == 2 else 6))
             tk.Label(pnl, text=title_txt, bg=COL_GRAY_BG, fg=title_fg, font=self.f_bold).pack(pady=(0, 6))
             pic_box = tk.Frame(pnl, bg=COL_WHITE, width=qr_px + 8, height=qr_px + 8, padx=4, pady=4)
             pic_box.pack()
@@ -1346,23 +1349,31 @@ class CctvLinuxApp(tk.Tk):
                     tk.Label(pic_box, text=f"แสดง QR ไม่ได้:\n{ex2}", bg=COL_WHITE, fg=COL_RED, font=self.f_norm, wraplength=qr_px).pack(expand=True)
             else:
                 tk.Label(pic_box, text=f"ยังไม่ได้ติดตั้ง qrcode/Pillow\n{qr_err}", bg=COL_WHITE, fg=COL_RED, font=self.f_norm, wraplength=qr_px).pack(expand=True)
-            tk.Label(pnl, text=sub_txt, bg=COL_GRAY_BG, fg=sub_fg, font=self.f_norm).pack(pady=(6, 0))
+            tk.Label(pnl, text=sub_txt, bg=COL_GRAY_BG, fg=sub_fg, font=self.f_norm, wraplength=qr_px + 40).pack(pady=(6, 0))
 
         _make_qr_panel(
             0,
-            "ขั้นที่ 1: โหลดแอปมือถือ (APK)",
+            "Android (1): โหลดแอป .apk",
             COL_BLUE,
             qr_apk_png,
-            "สแกนด้วยกล้องมือถือทั่วไป เพื่อโหลดติดตั้งแอป",
+            "ส่องกล้อง Android โหลดไฟล์ติดตั้งแอป",
             COL_SUB,
         )
         _make_qr_panel(
             1,
-            "ขั้นที่ 2: สแกนเชื่อมต่อและซิงก์กล้อง",
+            "Android (2): ซิงก์เชื่อมต่อกล้อง",
             COL_GREEN,
             qr_conn_png,
-            'เปิดแอป "CCTV บ้าน" -> กด "สแกน QR" ส่องอันนี้',
+            'เปิดแอป "CCTV บ้าน" กด "QR" ส่องอันนี้',
             COL_GREEN,
+        )
+        _make_qr_panel(
+            2,
+            "iPhone / iPad (iOS): ติดตั้ง 1 แตะ",
+            COL_TEAL,
+            qr_ios_png,
+            "ส่องกล้อง iPhone เปิด Safari โหลดโปรไฟล์เต็มจอ",
+            COL_TEAL,
         )
 
         # Bottom URL rows (selectable & copyable)
