@@ -394,13 +394,13 @@ public class MainActivity extends AppCompatActivity {
         });
 
         loadInputsFromPrefs();
-        // Ensure current configured server appears in Saved Servers list immediately
+        // Ensure current configured server (defaulting to main Windows PC LAN + Tailscale VPN for remote phones) appears immediately
         upsertSavedServer(new ServerProfile(
-                prefs.getString("server_name", ""),
+                prefs.getString("server_name", "Windows (เครื่องหลัก)"),
                 prefs.getString("lan_ip", "192.168.0.8"),
-                prefs.getString("vpn_ip", ""),
+                prefs.getString("vpn_ip", "100.96.88.17"),
                 prefs.getString("port", "8088"),
-                prefs.getString("server_platform", "")
+                prefs.getString("server_platform", "Windows")
         ));
         renderSavedServers();
 
@@ -591,9 +591,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadInputsFromPrefs() {
-        etServerName.setText(prefs.getString("server_name", ""));
+        etServerName.setText(prefs.getString("server_name", "Windows (เครื่องหลัก)"));
         etLanIp.setText(prefs.getString("lan_ip", "192.168.0.8"));
-        etVpnIp.setText(prefs.getString("vpn_ip", ""));
+        etVpnIp.setText(prefs.getString("vpn_ip", "100.96.88.17"));
         etPort.setText(prefs.getString("port", "8088"));
     }
 
@@ -1287,7 +1287,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void toggleNetworkMode() {
-        String vpnIp = prefs.getString("vpn_ip", "").trim();
+        String vpnIp = prefs.getString("vpn_ip", "100.96.88.17").trim();
         if (!useVpn && vpnIp.isEmpty()) {
             Toast.makeText(this, "กรุณาสแกน QR หรือใส่ IP นอกบ้าน (Tailscale) ก่อนครับ", Toast.LENGTH_LONG).show();
             bottomNav.setSelectedItemId(R.id.nav_settings);
@@ -1621,7 +1621,7 @@ public class MainActivity extends AppCompatActivity {
 
     private String getActiveBaseUrl() {
         String ip = useVpn
-                ? prefs.getString("vpn_ip", "").trim()
+                ? prefs.getString("vpn_ip", "100.96.88.17").trim()
                 : prefs.getString("lan_ip", "192.168.0.8").trim();
         if (ip.isEmpty()) ip = prefs.getString("lan_ip", "192.168.0.8").trim();
         String port = prefs.getString("port", "8088").trim();
@@ -1631,8 +1631,8 @@ public class MainActivity extends AppCompatActivity {
 
     private String getAlternateBaseUrl() {
         String ip = useVpn
-                ? prefs.getString("lan_ip", "").trim()
-                : prefs.getString("vpn_ip", "").trim();
+                ? prefs.getString("lan_ip", "192.168.0.8").trim()
+                : prefs.getString("vpn_ip", "100.96.88.17").trim();
         if (ip.isEmpty()) return "";
         String port = prefs.getString("port", "8088").trim();
         if (port.isEmpty()) port = "8088";

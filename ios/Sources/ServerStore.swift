@@ -111,9 +111,9 @@ final class ServerStore: ObservableObject {
         self.darkMode = savedDark
         self.useVpn = defaults.bool(forKey: "use_vpn")
         self.autoFailover = defaults.object(forKey: "auto_failover") as? Bool ?? true
-        self.serverName = defaults.string(forKey: "server_name") ?? ""
+        self.serverName = defaults.string(forKey: "server_name") ?? "Windows (เครื่องหลัก)"
         self.lanIp = defaults.string(forKey: "lan_ip") ?? "192.168.0.8"
-        self.vpnIp = defaults.string(forKey: "vpn_ip") ?? ""
+        self.vpnIp = defaults.string(forKey: "vpn_ip") ?? "100.96.88.17"
         self.port = defaults.string(forKey: "port") ?? "8088"
         self.cachedTelegramUrl = defaults.string(forKey: "telegram_url") ?? ""
         self.savedServers = Self.loadSavedServers(from: defaults)
@@ -123,7 +123,7 @@ final class ServerStore: ObservableObject {
                 lanIp: lanIp,
                 vpnIp: vpnIp,
                 port: port.isEmpty ? "8088" : port,
-                platform: defaults.string(forKey: "server_platform") ?? ""
+                platform: defaults.string(forKey: "server_platform") ?? "Windows"
             )
             savedServers = [initial]
             persistSavedServers()
