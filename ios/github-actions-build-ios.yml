@@ -1,0 +1,74 @@
+name: Build iOS App (.ipa)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub Release tag to attach CCTV-Monitor-iOS.ipa (e.g. v1.7.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build iOS App (Release, unsigned iphoneos)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project CCTVMonitoriOS.xcodeproj \
+            -scheme CCTVMonitoriOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned .ipa (for AltStore / Sideloadly / TrollStore / Xcode)
+        working-directory: ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/CCTVMonitoriOS.app"
+          test -d "$APP_PATH"
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          cd dist
+          zip -qry CCTV-Monitor-iOS.ipa Payload
+          ls -lh CCTV-Monitor-iOS.ipa
+
+      - name: Upload iOS .ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CCTV-Monitor-iOS-ipa
+          path: ios/dist/CCTV-Monitor-iOS.ipa
+          if-no-files-found: error
+
+      - name: Attach .ipa to GitHub Release (if release_tag provided)
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ inputs.release_tag }}" ios/dist/CCTV-Monitor-iOS.ipa --clobber

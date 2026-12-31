@@ -1689,7 +1689,7 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
-        return "1.6.3";
+        return "1.7.0";
     }
 
     private void openTelegramApp(String botUrl) {

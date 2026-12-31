@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 import urllib.parse
 import urllib.request
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.7.0"
 GITHUB_LATEST_API = "https://api.github.com/repos/kittithonghuang/cctv-router-monitor/releases/latest"
 FALLBACK_LIN_RUN_URL = "https://github.com/kittithonghuang/cctv-router-monitor/releases/latest/download/CCTV-Monitor-Linux-Installer.run"
 

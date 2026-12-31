@@ -30,7 +30,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stime
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.7.0"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
 _status_cache = {"ts": 0.0, "data": None}
@@ -1022,8 +1022,11 @@ MOBILE_HTML = r"""<!DOCTYPE html>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>
     </div>
     <div class="ios-banner-body">
-      <strong>ติดตั้งเป็นแอปเต็มจอบน iPhone / iPad</strong>
-      แตะปุ่มแชร์ (สี่เหลี่ยมมีลูกศรขึ้น) ใน Safari แล้วเลือก <b>เพิ่มไปยังหน้าจอโฮม (Add to Home Screen)</b> เพื่อเปิดดูกล้องเต็มจอเหมือนแอปเนทีฟครับ
+      <strong>ติดตั้งแอป “CCTV บ้าน” บน iPhone / iPad</strong>
+      แตะปุ่มด้านล่างเพื่อติดตั้งไอคอนเต็มจอลงหน้าโฮม (ไม่หมดอายุ) หรือแตะปุ่มแชร์ใน Safari แล้วเลือก <b>เพิ่มไปยังหน้าจอโฮม</b>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+        <a href="/download/ios-profile" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;background:var(--accent);color:#fff;font-weight:700;font-size:12.5px;text-decoration:none">ติดตั้งโปรไฟล์ iOS (1 แตะ)</a>
+      </div>
     </div>
     <button type="button" class="ios-dismiss" onclick="dismissIosBanner()" aria-label="ปิดคำแนะนำติดตั้ง iOS">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -3098,6 +3101,81 @@ class MobileHandler(BaseHTTPRequestHandler):
                     self.wfile.write(buf)
             return
 
+        if path in ("/download/ios-profile", "/download/cctv.mobileconfig"):
+            import base64
+            host_hdr = (self.headers.get("Host") or "").strip()
+            lan_cached, _ = get_cached_net_info()
+            target_url = f"http://{host_hdr}/" if host_hdr else f"http://{lan_cached}:8088/"
+            icon_b64 = ""
+            for cand in (os.path.join(SCRIPT_DIR, "ios_icon.png"), os.path.join(SCRIPT_DIR, "app.png")):
+                if os.path.isfile(cand):
+                    try:
+                        with open(cand, "rb") as f:
+                            icon_b64 = base64.b64encode(f.read()).decode("ascii")
+                        break
+                    except Exception:
+                        pass
+            icon_xml = f"\n\t\t\t<key>Icon</key>\n\t\t\t<data>{icon_b64}</data>" if icon_b64 else ""
+            profile_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>PayloadContent</key>
+\t<array>
+\t\t<dict>
+\t\t\t<key>FullScreen</key>
+\t\t\t<true/>{icon_xml}
+\t\t\t<key>IgnoreManifestScope</key>
+\t\t\t<true/>
+\t\t\t<key>IsRemovable</key>
+\t\t\t<true/>
+\t\t\t<key>Label</key>
+\t\t\t<string>CCTV บ้าน</string>
+\t\t\t<key>PayloadDescription</key>
+\t\t\t<string>ติดตั้งทางลัดแอป CCTV บ้าน แบบเต็มจอบนหน้าจอโฮม iPhone / iPad</string>
+\t\t\t<key>PayloadDisplayName</key>
+\t\t\t<string>CCTV บ้าน WebClip</string>
+\t\t\t<key>PayloadIdentifier</key>
+\t\t\t<string>com.cctv.monitor.ios.webclip</string>
+\t\t\t<key>PayloadType</key>
+\t\t\t<string>com.apple.webClip.managed</string>
+\t\t\t<key>PayloadUUID</key>
+\t\t\t<string>A1B2C3D4-E5F6-4789-ABCD-000000001701</string>
+\t\t\t<key>PayloadVersion</key>
+\t\t\t<integer>1</integer>
+\t\t\t<key>Precomposed</key>
+\t\t\t<true/>
+\t\t\t<key>URL</key>
+\t\t\t<string>{_xml_escape(target_url)}</string>
+\t\t</dict>
+\t</array>
+\t<key>PayloadDescription</key>
+\t<string>ติดตั้งแอป CCTV บ้าน (เต็มจอ พร้อมจอยคุมกล้องและดูย้อนหลัง 24 ชม.)</string>
+\t<key>PayloadDisplayName</key>
+\t<string>CCTV บ้าน (iOS)</string>
+\t<key>PayloadIdentifier</key>
+\t<string>com.cctv.monitor.ios.profile</string>
+\t<key>PayloadOrganization</key>
+\t<string>CCTV Router Monitor</string>
+\t<key>PayloadRemovalDisallowed</key>
+\t<false/>
+\t<key>PayloadType</key>
+\t<string>Configuration</string>
+\t<key>PayloadUUID</key>
+\t<string>A1B2C3D4-E5F6-4789-ABCD-000000001700</string>
+\t<key>PayloadVersion</key>
+\t<integer>1</integer>
+</dict>
+</plist>""".encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-apple-aspen-config")
+            self.send_header("Content-Disposition", 'attachment; filename="CCTV-Monitor-iOS.mobileconfig"')
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(profile_xml)))
+            self.end_headers()
+            self.wfile.write(profile_xml)
+            return
+
         if path == "/manifest.json":
             self._send_json({
                 "name": "CCTV & Router Monitor",
@@ -3111,7 +3189,7 @@ class MobileHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/icon.png":
-            for cand in (os.path.join(SCRIPT_DIR, "app.png"), os.path.join(SCRIPT_DIR, "app.ico")):
+            for cand in (os.path.join(SCRIPT_DIR, "ios_icon.png"), os.path.join(SCRIPT_DIR, "app.png"), os.path.join(SCRIPT_DIR, "app.ico")):
                 if os.path.exists(cand):
                     with open(cand, "rb") as f:
                         data = f.read()
